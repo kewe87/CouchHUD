@@ -122,4 +122,4 @@ This repo only publishes release states as single commits. Good suggestions are 
 
 ## License
 
-By contributing you agree that your contribution is under the GPL-3.0 like the rest of the project.
+By contributing you agree that your contribution is under the PolyForm Noncommercial License 1.0.0 like the rest of the project, and that kewe87 may also license it under other terms.

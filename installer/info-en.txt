@@ -1,4 +1,4 @@
-﻿CouchHUD – before you start
+CouchHUD – before you start
 
 CouchHUD is a console-style interface for your Windows PC on the TV.
 
@@ -19,4 +19,4 @@ Damaged settings
 If %APPDATA%\CouchHud\config.json is damaged, CouchHUD runs locked (no game starts) and writes nothing to the file. The way out: repair config.json or put it back. Deleting config.json alone does not start over; for that, remove the whole folder %APPDATA%\CouchHud (play time and profiles go with it). The config.json.broken file next to it is only a copy.
 
 Disclaimer and privacy
-CouchHUD is free software (GPL-3.0) without any warranty; use at your own risk. No telemetry, no account. The full texts are shown at the first start and under Settings › Info (currently in German).
+CouchHUD is free software (PolyForm Noncommercial 1.0.0, non-commercial) without any warranty; use at your own risk. No telemetry, no account. The full texts are shown at the first start and under Settings › Info (currently in German).

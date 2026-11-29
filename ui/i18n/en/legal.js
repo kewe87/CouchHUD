@@ -1,7 +1,7 @@
 // en texts: legal.
 export default {
   'legal.disclaimer.warrantyTitle': 'No warranty',
-  'legal.disclaimer.warrantyText': 'CouchHUD is free software under the GPL-3.0 and is provided free of charge and without any warranty, to the extent permitted by law. You use it at your own risk.',
+  'legal.disclaimer.warrantyText': 'CouchHUD is free software under the PolyForm Noncommercial License 1.0.0 (non-commercial) and is provided free of charge and without any warranty, to the extent permitted by law. You use it at your own risk.',
   'legal.disclaimer.windowsTitle': 'Changes to Windows',
   'legal.disclaimer.windowsText': 'In app mode, CouchHUD is a normal app. In shell mode, it can register itself as the Windows shell, set up a couch lock with a guard process, block Task Manager in couch mode, prepare automatic sign-in, pause services and take over startup programs. Every change is listed, with a way back, under Settings › HUD › “What CouchHUD changes in Windows”. In an emergency: hold Ctrl + Shift or LB + RB + View at startup for about 1.5 seconds.',
   'legal.disclaimer.autologonTitle': 'Automatic sign-in and lock',

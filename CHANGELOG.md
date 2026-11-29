@@ -2,6 +2,28 @@
 
 Ein Abschnitt je Version, gegliedert nach Bereichen, erst Deutsch, dann Englisch. / One section per version, starting with a short summary (Kurz / Summary), then grouped by area, German first, then English.
 
+## 0.7.4 (2026-11-29)
+
+### Kurz / Summary
+
+- **Neue Lizenz:** CouchHUD steht ab dieser Version unter der PolyForm Noncommercial License 1.0.0. CouchHUD bleibt kostenlos, der Quellcode bleibt offen. Private, Hobby- und gemeinnützige Nutzung sind erlaubt, kommerzielle Nutzung und Verkauf nicht. Versionen bis 0.7.3 bleiben unter der GPL-3.0.
+
+---
+
+- **New license:** from this version on, CouchHUD is licensed under the PolyForm Noncommercial License 1.0.0. CouchHUD stays free and its source code stays open. Personal, hobby and non-profit use are allowed; commercial use and selling are not. Versions up to 0.7.3 stay under the GPL-3.0.
+
+### Deutsch
+
+**Lizenz**
+- CouchHUD steht unter der PolyForm Noncommercial License 1.0.0 statt der GPL-3.0. README, Anleitung, Haftungsausschluss, Installer und Einstellungen › Info nennen die neue Lizenz.
+- Der Katalog nimmt neben freien (OSI-)Lizenzen auch die kostenlosen nicht kommerziellen Lizenzen PolyForm Noncommercial 1.0.0 und CC BY-NC 4.0 an. Kostenpflichtige Pakete bleiben ausgeschlossen.
+
+### English
+
+**License**
+- CouchHUD is licensed under the PolyForm Noncommercial License 1.0.0 instead of the GPL-3.0. README, guide, disclaimer, installer and Settings › Info name the new license.
+- Besides free (OSI) licenses, the catalog also accepts the no-cost non-commercial licenses PolyForm Noncommercial 1.0.0 and CC BY-NC 4.0. Paid packages stay excluded.
+
 ## 0.7.3 (2026-11-16)
 
 ### Kurz / Summary

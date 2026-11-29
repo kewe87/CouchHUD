@@ -6,7 +6,7 @@
 
 > This is a translation. In case of doubt, the German version ([DISCLAIMER.md](DISCLAIMER.md)) prevails.
 
-CouchHUD is free software under the [GNU General Public License v3.0](../LICENSE). It is provided free of charge and **without any warranty**, to the extent permitted by law (sections 15 and 16 of the GPL-3.0). You use it at your own risk.
+CouchHUD is free software under the [PolyForm Noncommercial License 1.0.0](../LICENSE) (non-commercial). It is provided free of charge and **without any warranty**, to the extent permitted by law (see LICENSE, "No Liability"). You use it at your own risk.
 
 ## Changes to Windows
 

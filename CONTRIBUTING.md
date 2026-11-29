@@ -122,4 +122,4 @@ Dieses Repo veröffentlicht nur Release-Stände als einzelne Commits. Gute Vorsc
 
 ## Lizenz
 
-Mit einem Beitrag stimmst du zu, dass er unter der GPL-3.0 steht wie der Rest des Projekts.
+Mit einem Beitrag stimmst du zu, dass er unter der PolyForm Noncommercial License 1.0.0 steht wie der Rest des Projekts und dass kewe87 ihn auch unter anderen Bedingungen lizenzieren darf.

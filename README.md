@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/kewe87/CouchHUD/releases/latest"><img src="https://img.shields.io/github/v/release/kewe87/CouchHUD?label=release" alt="Release"></a>
   <a href="https://github.com/kewe87/CouchHUD/actions/workflows/build.yml"><img src="https://github.com/kewe87/CouchHUD/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/kewe87/CouchHUD" alt="License: GPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/kewe87/CouchHUD" alt="License: PolyForm Noncommercial 1.0.0"></a>
 </p>
 
 <p align="center"><img src="docs/screenshot-home.png" alt="CouchHUD Home" width="820"></p>
@@ -37,7 +37,7 @@ Eine Oberfläche nur für den Controller. Einschalten, Controller nehmen, spiele
 - **Couch-Skin** mit eigenen Sounds und Mauszeiger eingebaut, dazu weitere Skins und Plugins aus dem signierten Katalog
 - **Couch-Sperre und Jugendschutz**, Admin-Arbeit im Hintergrunddienst: keine UAC-Abfragen im Alltag
 
-Kostenlos, offen (GPL-3.0), ohne Konto, ohne Telemetrie.
+Kostenlos, Quellcode offen, nicht kommerziell (PolyForm Noncommercial), ohne Konto, ohne Telemetrie.
 
 <p align="center">
   <img src="docs/screenshot-library.png" alt="Bibliothek" width="410">
@@ -203,7 +203,7 @@ An interface made only for the controller. Switch on, pick up the controller, pl
 - **Couch skin** built in, with its own sounds and mouse pointer, plus more skins and plugins from the signed catalog
 - **Couch lock and parental controls**, admin work in a background service: no UAC prompts day to day
 
-Free, open (GPL-3.0), no account, no telemetry.
+Free, source code open, non-commercial (PolyForm Noncommercial), no account, no telemetry.
 
 <p align="center">
   <img src="docs/screenshot-library.en.png" alt="Library" width="410">
@@ -369,30 +369,37 @@ Then I'd be happy about a ⭐ on [GitHub](https://github.com/kewe87/CouchHUD). I
 
 Copyright © 2026 **kewe87**
 
-Freie Software unter der **GNU General Public License v3.0** ([LICENSE](LICENSE)). Forks und Weiterentwicklungen
-bleiben ebenfalls unter der GPL-3.0 offen und behalten den Copyright-Hinweis.
+CouchHUD steht ab Version 0.7.4 unter der **PolyForm Noncommercial License 1.0.0** ([LICENSE](LICENSE)), der Quellcode ist offen.
+**Erlaubt:** private Nutzung, Hobby, Vereine, Schulen und andere gemeinnützige Zwecke, dazu Ändern und Weitergeben für diese Zwecke,
+mit Copyright-Hinweis „kewe87“ und Lizenz. **Nicht erlaubt:** kommerzielle Nutzung (z. B. in Firmen, Hotels, Bars oder Spielhallen,
+als Teil eines Produkts oder einer bezahlten Dienstleistung) und der **Verkauf** von CouchHUD oder davon abgeleiteter Software.
+Für eine kommerzielle Lizenz gern ein [Issue](https://github.com/kewe87/CouchHUD/issues) aufmachen. Versionen bis einschließlich 0.7.3
+wurden unter der GPL-3.0 veröffentlicht und bleiben für diese Versionen unter der GPL-3.0.
 
-Free software under the GPL-3.0: forks and derivatives stay open source under the same license and keep the
-copyright notice.
+From version 0.7.4 on, CouchHUD is licensed under the **PolyForm Noncommercial License 1.0.0**; the source code is open.
+**Allowed:** personal, hobby and non-profit use (clubs, schools and the like), plus modifying and sharing for those purposes,
+keeping the copyright notice "kewe87" and the license. **Not allowed:** commercial use (e.g. in companies, hotels, bars or arcades,
+as part of a product or a paid service) and **selling** CouchHUD or software derived from it. For a commercial license, please open an
+[issue](https://github.com/kewe87/CouchHUD/issues). Versions up to and including 0.7.3 were released under the GPL-3.0 and stay under it.
 
 ## Name und Logo / Name and logo
 
-CouchHUD ist freie Software unter der GPL-3.0, und das bleibt so. Die GPL gilt für den Code, nicht für den Namen und das Logo:
-„CouchHUD“ und das Logo stehen für das offizielle Projekt von kewe87. Forks und Weitergaben sind unter der GPL willkommen;
+Die Lizenz gilt für den Code, nicht für den Namen und das Logo:
+„CouchHUD“ und das Logo stehen für das offizielle Projekt von kewe87. Nicht kommerzielle Forks und Weitergaben sind willkommen;
 bitte verwende dafür einen eigenen Namen und ein eigenes Logo und erweck nicht den Eindruck, es sei das offizielle CouchHUD.
 „Basiert auf CouchHUD“ zu schreiben ist in Ordnung und ausdrücklich erwünscht.
 
-CouchHUD is free software under the GPL-3.0, and that stays so. The GPL covers the code, not the name or the logo:
-"CouchHUD" and the logo stand for the official project by kewe87. Forks and redistributions are welcome under the GPL;
+The license covers the code, not the name or the logo:
+"CouchHUD" and the logo stand for the official project by kewe87. Non-commercial forks and redistributions are welcome;
 please give yours its own name and logo, and do not suggest that it is the official CouchHUD.
 Saying "based on CouchHUD" is fine, and we'd like you to.
 
 ## Haftungsausschluss / Disclaimer
 
-Ohne jegliche Gewährleistung (GPL-3.0, Abschnitte 15 und 16). CouchHUD ändert auf Wunsch Shell, Anmeldung, Dienste
+Ohne jegliche Gewährleistung (siehe LICENSE, „No Liability“). CouchHUD ändert auf Wunsch Shell, Anmeldung, Dienste
 und Richtlinien; jede Änderung lässt sich zurücknehmen. **Nutzung auf eigenes Risiko.** Details: [docs/DISCLAIMER.md](docs/DISCLAIMER.md).
 
-No warranty (GPL-3.0, sections 15 and 16). If you ask it to, CouchHUD changes shell, sign-in, services and policies;
+No warranty (see LICENSE, "No Liability"). If you ask it to, CouchHUD changes shell, sign-in, services and policies;
 every change can be undone. **Use at your own risk.**
 
 CouchHUD ist kein offizielles Produkt von Microsoft, Valve, Epic Games, Sony, GOG, Ubisoft, Electronic Arts, Blizzard

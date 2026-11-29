@@ -376,6 +376,6 @@ CouchHUD is provided without warranty; you use it at your own risk: [Disclaimer]
 
 Copyright © 2026 **kewe87**
 
-This program is free software under the **GNU General Public License v3.0**
-([LICENSE](../LICENSE)). You may use, change and pass it on, but forks and
-derivatives must also stay open under the GPL-3.0 and keep the copyright notice "kewe87".
+This program is licensed under the **PolyForm Noncommercial License 1.0.0**
+([LICENSE](../LICENSE)). You may use, change and pass it on for personal and non-profit purposes,
+keeping the copyright notice "kewe87". Commercial use and selling are not allowed.

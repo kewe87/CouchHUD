@@ -375,10 +375,9 @@ CouchHUD wird ohne Gewährleistung bereitgestellt, die Nutzung erfolgt auf eigen
 
 Copyright © 2026 **kewe87**
 
-Dieses Programm ist freie Software unter der **GNU General Public License v3.0**
-([LICENSE](../LICENSE)). Du darfst es nutzen, verändern und weitergeben – Forks und
-Weiterentwicklungen müssen aber ebenfalls unter der GPL-3.0 offen bleiben und den
-Copyright-Hinweis „kewe87“ behalten.
+Dieses Programm steht unter der **PolyForm Noncommercial License 1.0.0**
+([LICENSE](../LICENSE)). Du darfst es für private und gemeinnützige Zwecke nutzen, verändern und
+weitergeben, mit Copyright-Hinweis „kewe87“. Kommerzielle Nutzung und Verkauf sind nicht erlaubt.
 
-Free software under the GPL-3.0: forks and derivatives must stay open source under
-the same license and keep the copyright notice.
+PolyForm Noncommercial License 1.0.0: personal and non-profit use, changes and sharing are allowed,
+commercial use and selling are not.

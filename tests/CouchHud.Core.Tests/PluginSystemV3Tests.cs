@@ -153,6 +153,15 @@ public sealed class PluginSystemV3Tests : IDisposable
     }
 
     [Theory]
+    [InlineData("PolyForm-Noncommercial-1.0.0")]
+    [InlineData("CC-BY-NC-4.0")]
+    [InlineData("GPL-3.0-only OR PolyForm-Noncommercial-1.0.0")]
+    public void A_no_cost_non_commercial_licence_is_accepted(string license)
+    {
+        Assert.True(FreeLicenses.IsFree(license));
+    }
+
+    [Theory]
     [InlineData("Proprietary")]
     [InlineData("LicenseRef-Commercial")]
     [InlineData("MIT AND Proprietary")]

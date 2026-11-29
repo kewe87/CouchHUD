@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <Version>0.7.3</Version>
+    <Version>0.7.4</Version>
     <!--
       Release or development build. A release build (CI on a tag: environment variable or -p:CouchHudRelease=true) carries exactly
       <Version>; every other build (a local build, CI without a tag) is a pre-release of it: 0.7.3-dev+<short commit>. A pre-release is
@@ -15,7 +15,7 @@
     <InformationalVersion Condition="'$(CouchHudRelease)' != 'true'">$(Version)-dev</InformationalVersion>
     <Authors>kewe87</Authors>
     <Copyright>Copyright © 2026 kewe87</Copyright>
-    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <PackageLicenseExpression>PolyForm-Noncommercial-1.0.0</PackageLicenseExpression>
     <Product>CouchHUD</Product>
   </PropertyGroup>
 

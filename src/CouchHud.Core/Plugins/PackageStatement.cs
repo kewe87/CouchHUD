@@ -442,7 +442,7 @@ public static class PluginNames
 }
 
 /// <summary>
-/// CouchHUD and every add-on stay free of charge: only free (OSI-approved) licences, and no paid markers at all.
+/// CouchHUD and every add-on stay free of charge: only free (OSI-approved) licences or the no-cost non-commercial ones CouchHUD itself uses, and no paid markers at all.
 /// </summary>
 public static class FreeLicenses
 {
@@ -450,7 +450,8 @@ public static class FreeLicenses
     {
         "MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib", "Unlicense", "MPL-2.0", "EUPL-1.2",
         "GPL-2.0-only", "GPL-2.0-or-later", "GPL-3.0-only", "GPL-3.0-or-later", "LGPL-2.1-only", "LGPL-2.1-or-later",
-        "LGPL-3.0-only", "LGPL-3.0-or-later", "AGPL-3.0-only", "AGPL-3.0-or-later", "MS-PL", "BSL-1.0", "Artistic-2.0"
+        "LGPL-3.0-only", "LGPL-3.0-or-later", "AGPL-3.0-only", "AGPL-3.0-or-later", "MS-PL", "BSL-1.0", "Artistic-2.0",
+        "PolyForm-Noncommercial-1.0.0", "CC-BY-NC-4.0"
     };
 
     private static readonly HashSet<string> Exceptions = new(StringComparer.OrdinalIgnoreCase)

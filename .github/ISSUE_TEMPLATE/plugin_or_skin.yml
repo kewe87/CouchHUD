@@ -40,7 +40,7 @@ body:
     id: license
     attributes:
       label: Lizenz / License
-      placeholder: "GPL-3.0, MIT, ..."
+      placeholder: "MIT, GPL-3.0, PolyForm-Noncommercial-1.0.0, ..."
     validations:
       required: true
   - type: checkboxes

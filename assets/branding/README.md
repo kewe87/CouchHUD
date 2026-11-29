@@ -16,4 +16,4 @@ Farben: `#3d8bff` → `#6a4cff` → `#c04dff` (Rahmen und „HUD“), Kachel `#1
 
 **Social Preview setzen** (nur im Web möglich): GitHub › Repository › *Settings* › *General* › *Social preview* › *Edit* › `docs/social-preview.png` hochladen.
 
-Das Logo steht wie der Code unter der GPL-3.0. Für Forks bitte ein eigenes Logo verwenden, damit Nutzer die Projekte auseinanderhalten können.
+Das Logo steht wie der Code unter der PolyForm Noncommercial License 1.0.0. Für Forks bitte ein eigenes Logo verwenden, damit Nutzer die Projekte auseinanderhalten können.

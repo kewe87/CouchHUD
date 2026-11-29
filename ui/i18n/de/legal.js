@@ -1,7 +1,7 @@
 // de texts: legal.
 export default {
   'legal.disclaimer.warrantyTitle': 'Ohne Gewährleistung',
-  'legal.disclaimer.warrantyText': 'CouchHUD ist freie Software unter der GPL-3.0 und wird kostenlos und ohne jede Gewährleistung bereitgestellt, soweit gesetzlich zulässig. Die Nutzung erfolgt auf eigenes Risiko.',
+  'legal.disclaimer.warrantyText': 'CouchHUD ist kostenlose Software unter der PolyForm Noncommercial License 1.0.0 (nicht kommerziell) und wird und ohne jede Gewährleistung bereitgestellt, soweit gesetzlich zulässig. Die Nutzung erfolgt auf eigenes Risiko.',
   'legal.disclaimer.windowsTitle': 'Eingriffe in Windows',
   'legal.disclaimer.windowsText': 'Im App-Modus ist CouchHUD eine normale App. Im Shell-Modus kann es sich als Windows-Shell eintragen, eine Couch-Sperre mit Wächter einrichten, den Task-Manager im Couch-Modus sperren, die automatische Anmeldung vorbereiten, Dienste pausieren und Autostart-Programme übernehmen. Jeder Eingriff steht mit Rückweg unter Einstellungen › HUD › „Was CouchHUD an Windows ändert“. Notfall: Strg + Umschalt oder LB + RB + View beim Start etwa 1,5 Sekunden halten.',
   'legal.disclaimer.autologonTitle': 'Automatische Anmeldung und Sperre',

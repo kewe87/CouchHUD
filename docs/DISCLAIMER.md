@@ -4,7 +4,7 @@
 
 *Stand: Oktober 2026, gilt für CouchHUD ab Version 0.3*
 
-CouchHUD ist freie Software unter der [GNU General Public License v3.0](../LICENSE). Sie wird kostenlos und **ohne jede Gewährleistung** bereitgestellt, im gesetzlich zulässigen Umfang (Abschnitte 15 und 16 der GPL-3.0). Die Nutzung erfolgt auf eigenes Risiko.
+CouchHUD ist kostenlose Software unter der [PolyForm Noncommercial License 1.0.0](../LICENSE) (nicht kommerziell). Sie wird kostenlos und **ohne jede Gewährleistung** bereitgestellt, im gesetzlich zulässigen Umfang (siehe LICENSE, „No Liability“). Die Nutzung erfolgt auf eigenes Risiko.
 
 ## Eingriffe in Windows
 
