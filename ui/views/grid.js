@@ -42,6 +42,33 @@ import { detailPage } from './detail.js';
 import { scheduleTrailer } from '../core/media.js';
 import { addEntryFlow } from '../components/library-tools.js';
 
+/**
+ * A CSS ellipsis leaves up to a letter's width empty behind it, which reads as a hole in front of the next " ·". The box of the cut
+ * name is narrowed to what is drawn in it. In em, so it stays right when the screen (and with it the root size) changes.
+ */
+function hugEllipsis(box) {
+  if (box.scrollWidth <= box.clientWidth) return;
+  const room = box.getBoundingClientRect().width;
+  const full = box.textContent;
+  box.textContent = '…';
+  const dots = box.getBoundingClientRect().width;
+  box.textContent = full;
+  const range = document.createRange();
+  range.setStart(box.firstChild, 0);
+  const width = (end) => {
+    range.setEnd(box.firstChild, end);
+    return range.getBoundingClientRect().width;
+  };
+  // The longest beginning of the name that still has room for the ellipsis.
+  let fits = 0;
+  for (let over = full.length; over - fits > 1;) {
+    const mid = (fits + over) >> 1;
+    if (width(mid) + dots <= room) fits = mid;
+    else over = mid;
+  }
+  box.style.width = `${(width(fits) + dots + 0.5) / parseFloat(getComputedStyle(box).fontSize)}em`;
+}
+
 /** The last tile of the game and app pages: starts the add flow for the kind of the page. */
 const addTile = (kind) => ({
   id: '__add', name: t('grid.add.name'), type: kind, source: '', builtin: true, add: true,
@@ -122,7 +149,13 @@ export function gridView(name, getItems, { columns, kind, className, empty, coll
       const collectionName = collectionId ? collectionById(collectionId)?.name ?? '' : '';
       this.title.textContent = collectionId ? collectionName : focused.name;
       const filter = this.filterLabel();
-      this.meta.textContent = `${collectionId ? `${focused.name} · ` : ''}${focused.add ? '' : `${SOURCE_LABEL[focused.source] || focused.source || ''} · `}${this.index + 1} / ${this.list.length}${filter ? ` · ${filter}` : ''}`;
+      const facts = `${focused.add ? '' : `${SOURCE_LABEL[focused.source] || focused.source || ''} · `}${this.index + 1} / ${this.list.length}${filter ? ` · ${filter}` : ''}`;
+      // There the name stands in its own part: a long one is cut with an ellipsis, source and count stay whole.
+      if (collectionId) {
+        const cut = el('span', { className: 'meta-name', textContent: focused.name });
+        this.meta.replaceChildren(cut, el('span', { className: 'meta-facts', textContent: ` · ${facts}` }));
+        hugEllipsis(cut);
+      } else this.meta.textContent = facts;
       setBackground(focused);
       scheduleTrailer(focused, 2200);
       // Keep the focused row vertically centered.

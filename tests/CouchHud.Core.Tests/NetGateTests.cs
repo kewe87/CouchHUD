@@ -22,7 +22,10 @@ public class NetGateTests
         { NetService.Catalog, nameof(AppConfig.NetCatalog) },
         { NetService.SystemUpdates, nameof(AppConfig.NetSystemUpdates) },
         { NetService.Artwork, nameof(AppConfig.OnlineArtwork) },
-        { NetService.Saves, nameof(AppConfig.NetSaves) }
+        { NetService.Saves, nameof(AppConfig.NetSaves) },
+        { NetService.MicrosoftStore, nameof(AppConfig.NetMicrosoftStore) },
+        { NetService.Gog, nameof(AppConfig.NetGog) },
+        { NetService.Wikipedia, nameof(AppConfig.NetWikipedia) }
     };
 
     private static void Set(AppConfig c, string property, bool value) => typeof(AppConfig).GetProperty(property)!.SetValue(c, value);
@@ -51,10 +54,89 @@ public class NetGateTests
         var c = new AppConfig();
         Set(c, property, false);
         Assert.False(NetPolicy.Allows(c, service));
-        foreach (var other in Enum.GetValues<NetService>().Where(s => s != service && s != NetService.GameInfo))
+        // "Cover and game info" off also stops the sources of game info.
+        NetService[] followers = service == NetService.Artwork
+            ? [NetService.GameInfo, NetService.MicrosoftStore, NetService.Gog, NetService.Wikipedia]
+            : [NetService.GameInfo];
+        foreach (var other in Enum.GetValues<NetService>().Where(s => s != service && !followers.Contains(s)))
         {
             Assert.True(NetPolicy.Allows(c, other), $"{other} must not follow {service}");
         }
+    }
+
+    /// <summary>
+    /// tests/net-source-cases.json is the shared truth table: ui-logic-check holds what Settings › Privacy shows for these switches against
+    /// it, this test holds the policy against it.
+    /// </summary>
+    [Fact]
+    public void The_privacy_page_table_of_the_game_info_switches_is_the_policy()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "CouchHud.slnx"))) root = Path.GetDirectoryName(root)!;
+        using var table = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "tests", "net-source-cases.json")));
+        var sources = new (string Key, NetService Service)[]
+            { ("netMicrosoftStore", NetService.MicrosoftStore), ("netGog", NetService.Gog), ("netWikipedia", NetService.Wikipedia) };
+        var states = new HashSet<(bool, bool, bool, bool)>();
+        foreach (var row in table.RootElement.EnumerateArray())
+        {
+            bool Flag(string name) => row.GetProperty(name).GetBoolean();
+            var c = new AppConfig
+            {
+                Offline = Flag("offline"), OnlineArtwork = Flag("onlineArtwork"), ParentalEnabled = Flag("parental"),
+                NetMicrosoftStore = Flag("netMicrosoftStore"), NetGog = Flag("netGog"), NetWikipedia = Flag("netWikipedia")
+            };
+            var allows = row.GetProperty("allows").EnumerateArray().Select(a => a.GetString()).ToList();
+            foreach (var (key, service) in sources) Assert.Equal(allows.Contains(key), NetPolicy.Allows(c, service));
+            states.Add((c.Offline, c.OnlineArtwork, c.ParentalEnabled, c.NetGog));
+        }
+        Assert.Equal(16, states.Count); // every combination of offline, artwork, parental controls and the switches
+    }
+
+    [Fact]
+    public void The_game_info_sources_follow_the_artwork_switch_and_only_the_rating_sources_stay_on_for_parental_controls()
+    {
+        var c = new AppConfig { OnlineArtwork = false };
+        foreach (var service in new[] { NetService.MicrosoftStore, NetService.Gog, NetService.Wikipedia }) Assert.False(NetPolicy.Allows(c, service));
+        c.ParentalEnabled = true;
+        Assert.True(NetPolicy.Allows(c, NetService.MicrosoftStore));
+        Assert.True(NetPolicy.Allows(c, NetService.Gog));
+        Assert.False(NetPolicy.Allows(c, NetService.Wikipedia));
+        c.NetMicrosoftStore = false;
+        c.NetGog = false;
+        Assert.False(NetPolicy.Allows(c, NetService.MicrosoftStore));
+        Assert.False(NetPolicy.Allows(c, NetService.Gog));
+
+        var old = ConfigStore.Parse("""{ "netSaves": false }""")!;
+        Assert.True(old.NetMicrosoftStore && old.NetGog && old.NetWikipedia);
+        var parsed = ConfigStore.Parse("""{ "netMicrosoftStore": false, "netGog": false, "netWikipedia": false }""")!;
+        Assert.False(parsed.NetMicrosoftStore || parsed.NetGog || parsed.NetWikipedia);
+    }
+
+    [Fact]
+    public async Task A_source_client_of_a_switched_off_source_is_refused_before_it_connects()
+    {
+        var policy = new NetPolicy(() => new AppConfig { NetGog = false });
+        var client = CouchHud.Core.Library.GameSources.CreateClient(NetService.Gog, policy);
+        // A public address literal: the gate refuses it itself, nothing is dialed.
+        var ex = await Assert.ThrowsAsync<NetBlockedException>(() => client.GetAsync("https://203.0.113.9/x"));
+        Assert.Equal(NetService.Gog, ex.Service);
+    }
+
+    [Theory]
+    [InlineData(NetService.MicrosoftStore)]
+    [InlineData(NetService.Gog)]
+    [InlineData(NetService.Wikipedia)]
+    public async Task A_source_whose_name_points_to_a_private_address_is_not_connected(NetService service)
+    {
+        // "localhost" is resolved on this PC: nothing leaves it.
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        using var client = CouchHud.Core.Library.GameSources.CreateClient(service, new NetPolicy(() => new AppConfig()));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var ex = await Record.ExceptionAsync(() => client.GetAsync($"http://localhost:{port}/x", limit.Token));
+        Assert.False(listener.Pending(), "the source connected to a loopback address");
+        Assert.Contains("public address", Assert.IsType<HttpRequestException>(ex).ToString());
     }
 
     [Fact]

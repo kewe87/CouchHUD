@@ -494,7 +494,7 @@ let selfUpdate = {
 };
 const setSelfUpdate = (u) => emit('selfUpdate', (selfUpdate = { ...selfUpdate, ...u }));
 const setUpdates = (u) => emit('updates', (updates = { ...updates, ...u }));
-const settings = { padGlyphs: new URLSearchParams(location.search).get('glyphs') ?? 'auto', areas: new URLSearchParams(location.search).get('areas')?.split(',') ?? ['games', 'apps', 'browser', 'news'], language: ['auto', 'de', 'en'].includes(previewLanguage()) ? previewLanguage() : 'auto', weatherPlace: lz({ name: 'Berlin', latitude: 52.52, longitude: 13.41 }, { region: () => t('mock.regionBerlin') }), sounds: true, audioMode: 'music', musicVolume: 35, maximizeBrowser: true, browserHistory: true, favoritesMode: new URLSearchParams(location.search).get('favmode') ?? 'combined', favoritesRecentDays: Number(new URLSearchParams(location.search).get('favdays') ?? 30), favoritesSites: new URLSearchParams(location.search).has('favsites'), guideTapInGame: true, integrationMode: 'full', closeExplorerInLight: false, selfUpdateCheck: true, onlineArtwork: true, offline: new URLSearchParams(location.search).has('offline'), netCatalog: true, netSystemUpdates: true, netSaves: true, pluginServices: [{ plugin: 'weather', pluginName: 'Wetter', id: 'open-meteo', name: 'Open-Meteo', anyHost: false, hosts: ['api.open-meteo.com', 'geocoding-api.open-meteo.com'], on: true }, { plugin: 'news', pluginName: 'Nachrichten', id: 'feeds', name: 'Feeds', anyHost: true, hosts: [], on: true }, { plugin: 'anthropic', pluginName: 'Anthropic', id: 'api', name: 'API', anyHost: false, hosts: ['api.anthropic.com'], on: true }, { plugin: 'homeassistant', pluginName: 'Home Assistant', id: 'hub', name: 'Home Assistant', anyHost: false, lan: true, hosts: [], on: true }], weatherAvailable: !new URLSearchParams(location.search).has('noplugins'), newsAvailable: !new URLSearchParams(location.search).has('noplugins'), catalogUpdateCheck: true, pluginAutoUpdate: false, artworkCacheBytes: 42_000_000, tvInGuide: true, tvOnWithCouchHud: false, tvOffWithPc: false, bluetoothAutoOn: true, reduceMotion: new URLSearchParams(location.search).has("calm"), pointer: new URLSearchParams(location.search).get('pointer') ?? 'skin', mouseUnlocked: new URLSearchParams(location.search).has('mouse'), acceptedTerms: new URLSearchParams(location.search).has('terms') ? 0 : 99, setupWizardDone: ['terms', 'wizard'].some((k) => new URLSearchParams(location.search).has(k)) ? 0 : 99, screensaverMinutes: 5, screensaverStyle: 'art', displayOffMinutes: 0, pixelShift: true, pauseGameInMenu: new URLSearchParams(location.search).has('pauseInMenu'), screenshotCombo: true, gameBarButton: false, suppressCompetitors: true, suppressBySetup: false, rumble: true, autoSwitchHeadphones: true, trailerPreviews: true, returnHoldMs: 1000, runStartupApps: true, killExplorerOnReturn: false, steamGridDbKeySet: false,
+const settings = { padGlyphs: new URLSearchParams(location.search).get('glyphs') ?? 'auto', areas: new URLSearchParams(location.search).get('areas')?.split(',') ?? ['games', 'apps', 'browser', 'news'], language: ['auto', 'de', 'en'].includes(previewLanguage()) ? previewLanguage() : 'auto', weatherPlace: lz({ name: 'Berlin', latitude: 52.52, longitude: 13.41 }, { region: () => t('mock.regionBerlin') }), sounds: true, audioMode: 'music', musicVolume: 35, maximizeBrowser: true, browserHistory: true, favoritesMode: new URLSearchParams(location.search).get('favmode') ?? 'combined', favoritesRecentDays: Number(new URLSearchParams(location.search).get('favdays') ?? 30), favoritesSites: new URLSearchParams(location.search).has('favsites'), guideTapInGame: true, integrationMode: 'full', closeExplorerInLight: false, selfUpdateCheck: true, onlineArtwork: true, offline: new URLSearchParams(location.search).has('offline'), netCatalog: true, netSystemUpdates: true, netSaves: true, netMicrosoftStore: true, netGog: true, netWikipedia: true, pluginServices: [{ plugin: 'weather', pluginName: 'Wetter', id: 'open-meteo', name: 'Open-Meteo', anyHost: false, hosts: ['api.open-meteo.com', 'geocoding-api.open-meteo.com'], on: true }, { plugin: 'news', pluginName: 'Nachrichten', id: 'feeds', name: 'Feeds', anyHost: true, hosts: [], on: true }, { plugin: 'anthropic', pluginName: 'Anthropic', id: 'api', name: 'API', anyHost: false, hosts: ['api.anthropic.com'], on: true }, { plugin: 'homeassistant', pluginName: 'Home Assistant', id: 'hub', name: 'Home Assistant', anyHost: false, lan: true, hosts: [], on: true }], weatherAvailable: !new URLSearchParams(location.search).has('noplugins'), newsAvailable: !new URLSearchParams(location.search).has('noplugins'), catalogUpdateCheck: true, pluginAutoUpdate: false, artworkCacheBytes: 42_000_000, tvInGuide: true, tvOnWithCouchHud: false, tvOffWithPc: false, bluetoothAutoOn: true, reduceMotion: new URLSearchParams(location.search).has("calm"), pointer: new URLSearchParams(location.search).get('pointer') ?? 'skin', mouseUnlocked: new URLSearchParams(location.search).has('mouse'), acceptedTerms: new URLSearchParams(location.search).has('terms') ? 0 : 99, setupWizardDone: ['terms', 'wizard'].some((k) => new URLSearchParams(location.search).has(k)) ? 0 : 99, screensaverMinutes: 5, screensaverStyle: 'art', displayOffMinutes: 0, pixelShift: true, pauseGameInMenu: new URLSearchParams(location.search).has('pauseInMenu'), screenshotCombo: true, gameBarButton: false, suppressCompetitors: true, suppressBySetup: false, rumble: true, autoSwitchHeadphones: true, trailerPreviews: true, returnHoldMs: 1000, runStartupApps: true, killExplorerOnReturn: false, steamGridDbKeySet: false,
   aiProvider: 'anthropic', aiModel: '',
   aiProviders: [{ id: 'anthropic', name: 'Anthropic (Claude)', models: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'], keySet: true }, { id: 'openai', name: 'OpenAI (GPT)', models: ['gpt-5', 'gpt-5-mini'], keySet: false }],
   mcpEnabled: true, mcpLan: true, mcpPort: 8765, mcpToken: '3f9c1e7a5b2d48e6a0c4f1b7d9e2a6c8b5f0e3d1a7c9b2e4',
@@ -715,6 +715,9 @@ window.couchhud = {
       // The label in the active system; none for a kept floor (shown as an age).
       ageLabel: storeMatches[id]?.floor == null && item.source === 'steam' ? mockAgeLabel(demoRating()) : null,
       storePending: false,
+      // ?desc=wikipedia|ms|gog|steam: where the description comes from. An own text names no source, like the host.
+      descriptionSource: infoOverrides[id]?.description ? null : new URLSearchParams(location.search).get('desc'),
+      descriptionUrl: !infoOverrides[id]?.description && new URLSearchParams(location.search).get('desc') === 'wikipedia' ? 'https://en.wikipedia.org/wiki/Example' : null,
       ...(infoOverrides[id] ?? {})
     };
   },
@@ -726,8 +729,11 @@ window.couchhud = {
       description: d.description, developers: d.developers, publishers: d.publishers, releaseDate: d.releaseDate, genres: d.genres,
       custom: Object.keys(infoOverrides[id] ?? {}),
       store: item.source === 'steam'
-        ? { mode: 'steam', appId: item.id.slice(6), name: null, ageFloor: null }
-        : { mode: s.match === 'none' ? 'none' : s.match ? 'manual' : 'auto', appId: s.match && s.match !== 'none' ? s.match : null, name: s.name ?? null, ageFloor: s.floor ?? null }
+        ? { mode: 'steam', appId: item.id.slice(6), name: null, ageFloor: null, source: 'steam', ageAtLeast: null }
+        : {
+            mode: s.match === 'none' ? 'none' : s.match ? 'manual' : 'auto', appId: s.match && s.match !== 'none' ? s.match.replace(/^(ms|gog):/, '') : null,
+            name: s.name ?? null, ageFloor: s.floor ?? null, source: /^(ms|gog):/.exec(s.match ?? '')?.[1] ?? 'steam', ageAtLeast: s.atLeast ?? null
+          }
     };
   },
   setItemInfo: async (id, changes) => {
@@ -740,14 +746,12 @@ window.couchhud = {
     log('setItemInfo', id, changes);
     return window.couchhud.getItemInfo(id);
   },
-  searchStore: async (query) => {
+  searchStore: async (query, source = 'steam') => {
     await sleep(400);
-    log('searchStore', query);
-    return [
-      { appId: '1145360', name: 'Hades' },
-      { appId: '1145350', name: 'Hades II' },
-      { appId: '2201080', name: `${query} (2023)` }
-    ];
+    log('searchStore', query, source);
+    const ids = { steam: ['1145360', '1145350', '2201080'], ms: ['9P8DL6W0JBB8', '9NBLGGH4R02N', '9PP5G1F0C2B6'], gog: ['1456460669', '1207658924', '2049187585'] }[source];
+    const hits = ['Hades', 'Hades II', `${query} (2023)`].map((name, i) => ({ appId: ids[i], name, source }));
+    return hits.map((h) => ({ ...h, match: source === 'steam' ? h.appId : `${source}:${h.appId}` }));
   },
   setStoreMatch: async (id, match, name) => {
     const before = storeMatches[id] ?? {};

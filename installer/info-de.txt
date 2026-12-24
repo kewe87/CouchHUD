@@ -1,4 +1,4 @@
-CouchHUD – bevor es losgeht
+﻿CouchHUD – bevor es losgeht
 
 CouchHUD ist die Konsolen-Oberfläche für deinen Windows-PC am Fernseher.
 

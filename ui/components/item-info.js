@@ -7,10 +7,10 @@ import { render } from '../core/nav.js';
 import { state } from '../core/state.js';
 import { chooseDialog, openOverlay } from './overlay.js';
 import { openKeyboard } from './keyboard.js';
-import { ensureParentGrant, parental } from './parental.js';
+import { ensureParentGrant, parental, refreshParental } from './parental.js';
 import { ensureUnlocked } from './passcode.js';
 import { t } from '../core/i18n.js';
-import { INFO_FIELDS, fieldText, infoProblem, queryOk, storeRows } from '../core/item-info-rules.js';
+import { INFO_FIELDS, SOURCE_NAMES, fieldText, infoProblem, matchValue, pendingAges, queryOk, searchSources, storeRows } from '../core/item-info-rules.js';
 
 // i18n-used: itemInfo.field.description itemInfo.field.developers itemInfo.field.publishers itemInfo.field.releaseDate itemInfo.field.genres
 // i18n-used: itemInfo.problem.length itemInfo.problem.chars itemInfo.problem.entries itemInfo.problem.field
@@ -105,7 +105,10 @@ async function saveMatch(item, match, name, message) {
 }
 
 function currentLabel(store) {
-  if (store.mode === 'manual') return store.name ? t('itemInfo.store.manual', { name: store.name }) : t('itemInfo.store.manualId', { id: store.appId });
+  if (store.mode === 'manual') {
+    const source = SOURCE_NAMES[store.source] ?? SOURCE_NAMES.steam;
+    return store.name ? t('itemInfo.store.manual', { name: store.name, source }) : t('itemInfo.store.manualId', { id: store.appId, source });
+  }
   if (store.mode === 'none') return t('itemInfo.store.none');
   return t('itemInfo.store.auto');
 }
@@ -129,32 +132,46 @@ export async function storeMatchMenu(item) {
   }];
   if (rows.none) entries.push({ label: t('itemInfo.store.pickNone'), detail: t('itemInfo.store.pickNoneDetail'), icon: '∅', run: () => saveMatch(item, 'none', null, t('itemInfo.store.noneDone')) });
   if (rows.auto) entries.push({ label: t('itemInfo.store.pickAuto'), detail: t('itemInfo.store.pickAutoDetail'), icon: '↻', run: () => saveMatch(item, null, null, t('itemInfo.store.autoDone')) });
+  const pending = pendingAges(store);
   if (rows.confirm) {
     entries.push({
       label: t('itemInfo.store.confirm'),
-      detail: t('itemInfo.store.confirmDetail', { age: store.ageFloor }),
+      detail: t('itemInfo.store.confirmDetail', { age: pending.strictest }),
       icon: '✓',
-      run: () => saveMatch(item, store.mode === 'manual' ? store.appId : store.mode === 'none' ? 'none' : null, store.name, t('itemInfo.store.confirmDone'))
+      run: () => saveMatch(item, store.mode === 'manual' ? matchValue(store) : store.mode === 'none' ? 'none' : null, store.name, t('itemInfo.store.confirmDone'))
     });
   }
   entries.push({ label: t('itemInfo.close'), run: () => {} });
-  const floor = store.ageFloor != null ? ` ${t('itemInfo.store.floor', { age: store.ageFloor })}` : '';
-  openOverlay({ title: t('itemInfo.store.title', { name: item.name }), message: currentLabel(store) + floor, entries });
+  // One sentence with the strictest age kept: two ages side by side read like a contradiction.
+  const kept = pending ? ` ${t('itemInfo.store.kept', { age: pending.strictest })}` : '';
+  openOverlay({ title: t('itemInfo.store.title', { name: item.name }), message: currentLabel(store) + kept, entries });
+}
+
+/** The store to search; no question when only one may connect. Undefined: cancelled, or the settings could not be read. */
+async function chooseSource() {
+  const settings = await attempt(() => api.getSettings(), t('itemInfo.store.searchFailed'));
+  if (!settings) return undefined;
+  const sources = searchSources(settings, !!(parental.status ?? (await refreshParental()))?.enabled);
+  if (sources.length === 1) return sources[0];
+  return chooseDialog(t('itemInfo.store.sourceTitle'), sources.map((s) => ({ label: SOURCE_NAMES[s], value: s })));
 }
 
 async function searchFlow(item) {
-  const query = await openKeyboard({ title: t('itemInfo.store.searchTitle'), value: item.name, maxLength: 100 });
+  const source = await chooseSource();
+  if (!source) return;
+  const query = await openKeyboard({ title: t('itemInfo.store.searchTitle', { source: SOURCE_NAMES[source] }), value: item.name, maxLength: 100 });
   if (query === undefined) return;
   if (!queryOk(query)) {
     toast(t('itemInfo.store.queryBad'));
     return;
   }
-  const hits = await attempt(() => api.searchStore(query.trim()), t('itemInfo.store.searchFailed'));
+  const hits = await attempt(() => api.searchStore(query.trim(), source), t('itemInfo.store.searchFailed'));
   if (!hits) return;
   if (hits.length === 0) {
     toast(t('itemInfo.store.noHits'));
     return;
   }
-  const pick = await chooseDialog(t('itemInfo.store.results'), hits.map((h) => ({ label: h.name, detail: `Steam ${h.appId}`, value: h })));
-  if (pick) await saveMatch(item, pick.appId, pick.name, t('itemInfo.store.pickedDone', { name: pick.name }));
+  const pick = await chooseDialog(t('itemInfo.store.results'),
+    hits.map((h) => ({ label: h.name, detail: `${SOURCE_NAMES[h.source] ?? SOURCE_NAMES.steam} ${h.appId}`, value: h })));
+  if (pick) await saveMatch(item, matchValue(pick), pick.name, t('itemInfo.store.pickedDone', { name: pick.name }));
 }

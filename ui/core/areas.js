@@ -25,7 +25,10 @@ export const SETTING_AREAS = {
   maximizeBrowser: 'browser',
   browserHistory: 'browser',
   favoritesSites: 'browser',
-  netSaves: 'games'
+  netSaves: 'games',
+  netMicrosoftStore: 'games',
+  netGog: 'games',
+  netWikipedia: 'games'
 };
 
 /** Main tabs that belong to an area (by the view's id). Favorites (the home view), downloads, assistant and settings are always there. */

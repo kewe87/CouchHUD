@@ -547,7 +547,7 @@ public sealed class LibraryService(ConfigStore config, ArtworkResolver artwork, 
     /// The store entry for an entry that is not Steam's own: an app id, "none", or null for automatic (<see cref="StoreMatches.Apply"/> for the
     /// age floor). The automatic art is looked up again from the scanned art; the user's own picks stay on top.
     /// </summary>
-    public LibraryItem SetStoreMatch(string id, string? match, string? name, int? previousAge, bool confirmed)
+    public LibraryItem SetStoreMatch(string id, string? match, string? name, int? previousAge, bool confirmed, int? previousAtLeast = null)
     {
         var item = Find(id) ?? throw new KeyNotFoundException($"unknown item {id}");
         if (!StoreMatches.CanChoose(item)) throw new ArgumentException(Strings.Get("store.steamOwn", item.Name));
@@ -556,7 +556,7 @@ public sealed class LibraryService(ConfigStore config, ArtworkResolver artwork, 
         config.UpdateGrowing(c =>
         {
             var o = c.Overrides.TryGetValue(id, out var existing) ? existing : new ItemOverride();
-            StoreMatches.Apply(o, match, name, previousAge, confirmed);
+            StoreMatches.Apply(o, match, name, previousAge, confirmed, previousAtLeast);
             if (o.IsEmpty) c.Overrides.Remove(id);
             else c.Overrides[id] = o;
             after = o;

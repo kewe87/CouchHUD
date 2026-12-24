@@ -123,12 +123,25 @@ public static class AgeRatings
 
     /// <summary>
     /// The age a store re-match keeps as its floor until the parents confirm: the strictest known over every system and Steam's own
-    /// (<see cref="StoreInfo.RequiredAge"/>), at least <paramref name="known"/>. Not just the active system's: after a region switch
-    /// a harmless re-match must not free a game another system blocks.
+    /// (<see cref="StoreInfo.RequiredAge"/>) and over the other sources (<see cref="StoreInfo.ExtraRatings"/>), at least
+    /// <paramref name="known"/>. Not just the active system's: after a region switch a harmless re-match must not free a game another
+    /// system blocks.
+    /// <para>
+    /// A floor counts as a known rating. Where the entry's rating is unknown in a system, another source's age is kept only when it
+    /// blocks under every limit (the highest step there is): a lower one as the floor would free a game that needs the code as unknown.
+    /// </para>
     /// </summary>
     public static int? KeptAge(StoreInfo? info, int? known)
     {
         int? strictest = info is { RatingKnown: true, RequiredAge: { } age and >= 0 } ? Math.Min(age, MaxAge) : null;
+        if (info is { RatingKnown: true, ExtraRatings.Count: > 0 })
+        {
+            var ages = info.ExtraRatings.SelectMany(e => e.Ratings).Where(r => Systems.Contains(r.Key) && r.Value >= 0)
+                .Select(r => (int?)Math.Min(r.Value, MaxAge));
+            var extra = ages.Max();
+            var rated = new[] { Usk, Pegi, Esrb, Strictest }.All(s => Effective(info, s) is not null);
+            if (extra is { } e && (rated || e >= AllSteps.Max()) && e > (strictest ?? -1)) strictest = e;
+        }
         return strictest is { } s && (known is not { } k || s > k) ? s : known;
     }
 
@@ -147,6 +160,57 @@ public static class AgeRatings
         if (blockUnknown && views.Any(v => v.Age is null)) return null;
         var known = views.Where(v => v.Age is not null).Select(v => v.Age!.Value).ToList();
         return known.Count > 0 ? known.Max() : null;
+    }
+
+    /// <summary>
+    /// <see cref="VerdictAge(IReadOnlyList{ValueTuple{string, int?}}, int, bool)"/> with each system's lower bound
+    /// (<see cref="AtLeast"/>): a bound at or above the limit blocks; below it, it makes nothing known.
+    /// </summary>
+    public static int? VerdictAgeWithBounds(IReadOnlyList<(string System, int? Age, int? AtLeast)> views, int storedLimit, bool blockUnknown)
+    {
+        var limit = NormalizeLimit(storedLimit);
+        var blocking = limit == 0
+            ? []
+            : views.Where(v => v.AtLeast is { } a && a >= LimitFor(limit, v.System))
+                .Select(v => Math.Max(Math.Max(v.AtLeast!.Value, v.Age ?? 0), limit)).ToList();
+        var verdict = VerdictAge(views.Select(v => (v.System, v.Age)).ToList(), storedLimit, blockUnknown);
+        return blocking.Count == 0 ? verdict : Math.Max(blocking.Max(), verdict ?? 0);
+    }
+
+    /// <summary>
+    /// The cached rating in <paramref name="system"/> with the entry's pending floor: the stricter of both (the floor without a system when
+    /// it wins). Null while the match's rating is unknown, so the host looks it up instead of trusting the floor alone.
+    /// </summary>
+    public static Rating? WithFloor(StoreInfo? info, string system, int? floor)
+    {
+        if (info is not { RatingKnown: true }) return null;
+        var rating = Effective(info, system);
+        return floor is { } f && f > (rating?.Age ?? 0) ? new Rating(f, null) : rating;
+    }
+
+    /// <summary>
+    /// The age the limit check gets for one entry: in every judged system the known age (<paramref name="floor"/> included) and the lower
+    /// bound (<see cref="AtLeast"/> of the cached answer, and <paramref name="keptAtLeast"/> of an earlier match). One snapshot of the cached
+    /// answer for all of it. A bound only blocks; it makes nothing known.
+    /// </summary>
+    public static int? VerdictFor(StoreInfo? info, IReadOnlyList<string> systems, int? floor, int? keptAtLeast, int storedLimit, bool blockUnknown) =>
+        VerdictAgeWithBounds(
+            systems.Select(s => (s, WithFloor(info, s, floor)?.Age ?? floor, new[] { AtLeast(info, s), keptAtLeast }.Max())).ToList(),
+            storedLimit, blockUnknown);
+
+    /// <summary>
+    /// The lower bound a change of the store match keeps without the parents' code. Where the old match left a rating unknown in some system,
+    /// <see cref="KeptAge"/> cannot carry what it named there (a floor would make it known): the strictest age named anywhere, over every
+    /// system and source. Null when every system knew the rating (the floor keeps it) or nothing was named.
+    /// </summary>
+    public static int? KeptAtLeast(StoreInfo? info)
+    {
+        if (info is not { RatingKnown: true } || new[] { Usk, Pegi, Esrb, Strictest }.All(s => Effective(info, s) is not null)) return null;
+        var named = info.ExtraRatings.SelectMany(e => e.Ratings).Concat(info.Ratings ?? new Dictionary<string, int>())
+            .Where(r => Systems.Contains(r.Key)).Select(r => r.Value)
+            .Append(info.SteamRequiredAge ?? 0);
+        var strictest = named.Where(a => a > 0).Select(a => Math.Min(a, MaxAge)).DefaultIfEmpty(0).Max();
+        return strictest > 0 ? strictest : null;
     }
 
     /// <summary>
@@ -192,6 +256,12 @@ public static class AgeRatings
             JsonValueKind.Null => null,
             _ => ""
         };
+        return ParseText(system, text);
+    }
+
+    /// <summary><see cref="ParseCode"/> for a rating already read as text.</summary>
+    internal static int? ParseText(string system, string? text)
+    {
         if (text is null) return null;
         var code = text.Trim().ToLowerInvariant().Replace(" ", "", StringComparison.Ordinal).TrimEnd('+');
         if (system is Esrb or Cero) code = code.Replace("-", "", StringComparison.Ordinal);
@@ -255,10 +325,71 @@ public static class AgeRatings
     public sealed record Rating(int Age, string? System);
 
     /// <summary>
-    /// The age that counts for <paramref name="system"/> (see the order above); null when unknown. A cache of an older version (no
-    /// per-system ratings) keeps its one age (the USK, else Steam's).
+    /// The age that counts for <paramref name="system"/>; null when unknown. Steam's values are the base (see the order above); every
+    /// other source (<see cref="StoreInfo.ExtraRatings"/>) is judged on its own, never merged into Steam's list, which would let a
+    /// milder rating of the active system replace a stricter one of another. A known base only gets stricter. An unknown one becomes
+    /// known only when Steam gives no rating at all and a source that may establish one does; an unreadable base stays unknown.
     /// </summary>
     public static Rating? Effective(StoreInfo info, string system)
+    {
+        var basis = Base(info, system);
+        if (info.ExtraRatings is not { Count: > 0 } extras) return basis;
+        if (basis is not null)
+        {
+            // What a source names readably counts, even next to a field of it that cannot be read.
+            var named = extras.Select(e => Named(e.Ratings, system)).OfType<Rating>().OrderByDescending(r => r.Age).FirstOrDefault();
+            return named is not null && named.Age > basis.Age ? named : basis;
+        }
+        var judged = extras.Select(e => (Extra: e, Rating: Effective(e.Ratings, null, system))).ToList();
+        var strictest = judged.Where(j => j.Rating is not null).Select(j => j.Rating!).OrderByDescending(r => r.Age).FirstOrDefault();
+
+        var silent = info.Ratings is { } steam && !steam.Keys.Any(Systems.Contains) && info.SteamRequiredAge is not > 0;
+        if (!silent) return null;
+        // A source with ratings that cannot be read might have had a stricter one.
+        if (judged.Any(j => j.Rating is null && j.Extra.Ratings.Keys.Any(Systems.Contains))) return null;
+        return judged.Any(j => j.Extra.MayEstablish && j.Rating is not null) ? strictest : null;
+    }
+
+    /// <summary>
+    /// For an unknown rating: the age the other sources name at least, else null. The entry stays unknown (the parents' rule for unknown
+    /// ages applies) and in addition needs the code when this age is at the limit or above. It is no known rating: it must not stand in
+    /// where <see cref="Effective(StoreInfo, string)"/> is null (see <see cref="VerdictAgeWithBounds"/>).
+    /// </summary>
+    public static int? AtLeast(StoreInfo? info, string system) =>
+        info is { RatingKnown: true, ExtraRatings.Count: > 0 } && Effective(info, system) is null
+            ? info.ExtraRatings.Max(e => Bound(e.Ratings, system))
+            : null;
+
+    /// <summary>What a list names for a system at least: its age there, else (unreadable) the strictest that can be read.</summary>
+    internal static int? Bound(IReadOnlyDictionary<string, int> ratings, string system) => Named(ratings, system)?.Age;
+
+    /// <summary><see cref="Bound"/> with the system that names it.</summary>
+    private static Rating? Named(IReadOnlyDictionary<string, int> ratings, string system) =>
+        Effective(ratings, null, system)
+        ?? ratings.Where(r => Systems.Contains(r.Key) && r.Value >= 0)
+            .OrderByDescending(r => r.Value).ThenBy(r => Systems.ToList().IndexOf(r.Key))
+            .Select(r => new Rating(Math.Min(r.Value, MaxAge), r.Key)).FirstOrDefault();
+
+    /// <summary>
+    /// Two lists as one that is in no system milder than either: per system the stricter value (unreadable stays unreadable), and a
+    /// system only one of them names is not below what the other would have counted with there.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, int> Stricter(IReadOnlyDictionary<string, int> a, IReadOnlyDictionary<string, int> b)
+    {
+        var result = new Dictionary<string, int>(a);
+        foreach (var (system, age) in b)
+            result[system] = result.TryGetValue(system, out var other)
+                ? age < 0 || other < 0 ? Malformed : Math.Max(age, other)
+                : age;
+        foreach (var system in new[] { Usk, Pegi, Esrb })
+        {
+            if (!result.TryGetValue(system, out var own) || own < 0) continue;
+            result[system] = Math.Max(own, Math.Max(Bound(a, system) ?? 0, Bound(b, system) ?? 0));
+        }
+        return result;
+    }
+
+    private static Rating? Base(StoreInfo info, string system)
     {
         if (info.Ratings is null) return info.RequiredAge is { } legacy and >= 0 ? new Rating(Math.Min(legacy, MaxAge), null) : null;
         return Effective(info.Ratings, info.SteamRequiredAge, system);

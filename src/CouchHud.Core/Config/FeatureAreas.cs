@@ -62,6 +62,8 @@ public static class FeatureAreas
         // Privacy (Settings > Privacy): the save list belongs to Gaming, the rest is shared (the plugins' services have their own call, setPluginService).
         ["offline"] = Always, ["netCatalog"] = Always, ["netSystemUpdates"] = Always,
         ["catalogUpdateCheck"] = Always, ["pluginAutoUpdate"] = Always, ["netSaves"] = Games,
+        // The sources of game info next to Steam.
+        ["netMicrosoftStore"] = Games, ["netGog"] = Games, ["netWikipedia"] = Games,
         ["remoteEnabled"] = Always, ["remotePower"] = Always, ["mcpLan"] = Always, ["mcpToken"] = Always, ["screenshotCombo"] = Always,
     };
 

@@ -1,0 +1,21 @@
+[
+  { "offline": false, "onlineArtwork": true, "parental": false, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": ["netMicrosoftStore", "netGog", "netWikipedia"] },
+  { "offline": false, "onlineArtwork": true, "parental": false, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": false, "onlineArtwork": true, "parental": true, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": ["netMicrosoftStore", "netGog", "netWikipedia"] },
+  { "offline": false, "onlineArtwork": true, "parental": true, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": false, "onlineArtwork": false, "parental": false, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": [] },
+  { "offline": false, "onlineArtwork": false, "parental": false, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": false, "onlineArtwork": false, "parental": true, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": ["netMicrosoftStore", "netGog"] },
+  { "offline": false, "onlineArtwork": false, "parental": true, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": true, "onlineArtwork": true, "parental": false, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": [] },
+  { "offline": true, "onlineArtwork": true, "parental": false, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": true, "onlineArtwork": true, "parental": true, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": [] },
+  { "offline": true, "onlineArtwork": true, "parental": true, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": true, "onlineArtwork": false, "parental": false, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": [] },
+  { "offline": true, "onlineArtwork": false, "parental": false, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": true, "onlineArtwork": false, "parental": true, "netMicrosoftStore": true, "netGog": true, "netWikipedia": true, "allows": [] },
+  { "offline": true, "onlineArtwork": false, "parental": true, "netMicrosoftStore": false, "netGog": false, "netWikipedia": false, "allows": [] },
+  { "offline": false, "onlineArtwork": true, "parental": false, "netMicrosoftStore": false, "netGog": true, "netWikipedia": true, "allows": ["netGog", "netWikipedia"] },
+  { "offline": false, "onlineArtwork": true, "parental": false, "netMicrosoftStore": true, "netGog": false, "netWikipedia": true, "allows": ["netMicrosoftStore", "netWikipedia"] },
+  { "offline": false, "onlineArtwork": true, "parental": false, "netMicrosoftStore": true, "netGog": true, "netWikipedia": false, "allows": ["netMicrosoftStore", "netGog"] }
+]

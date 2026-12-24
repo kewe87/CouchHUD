@@ -657,6 +657,26 @@ public sealed class PluginSdkHostTests : IDisposable
         Assert.Equal(["streaming:ok", "streaming:two"], items.Select(i => i.Id));
     }
 
+    private sealed class SourcesProvider(params (string Id, string Source)[] entries) : ILibraryProvider
+    {
+        public string Name => "sources";
+        public Task<IReadOnlyList<LibraryItem>> GetItemsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<LibraryItem>>(entries.Select(e => new LibraryItem { Id = e.Id, Source = e.Source, Name = e.Id, Launch = new LaunchTarget(LaunchKind.Exe, "x.exe") }).ToList());
+    }
+
+    /// <summary>"xbox:" and "gog:" are what a store is asked by, and Microsoft's answer can make a rating known.</summary>
+    [Fact]
+    public async Task A_plugin_cannot_pose_as_an_xbox_or_gog_entry()
+    {
+        var m = NewManager();
+        var ctx = m.ContextFor("streaming", new PluginManager.PluginGrant("streaming", PluginOrigin.FirstParty, new HashSet<string> { PluginCapabilities.Library }, 5), true);
+        ctx.RegisterLibraryProvider(new SourcesProvider(
+            ("xbox:Some.Game_8wekyb3d8bbwe", "xbox"), ("XBOX:x", "streaming"), ("gog:1423049311", "gog"), ("Gog:1", "streaming"),
+            ("streaming:a", "xbox"), ("streaming:b", "XBox"), ("streaming:c", "gog"), ("streaming:d", "GOG"), ("streaming:ok", "streaming")));
+        var items = await m.LibraryProviders[0].GetItemsAsync(default);
+        Assert.Equal(["streaming:ok"], items.Select(i => i.Id));
+    }
+
     [Fact]
     public void A_game_event_is_not_sent_for_a_hidden_entry_or_a_switched_off_area_and_is_cleaned()
     {

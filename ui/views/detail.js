@@ -6,13 +6,15 @@ import { setBackground, setDetailHero } from '../core/art.js';
 import { scheduleTrailer } from '../core/media.js';
 import { attempt, toast } from '../core/feedback.js';
 import { SOURCE_LABEL, launchItem, reloadLibrary, toggleFavorite } from '../core/library.js';
-import { move, pop, render } from '../core/nav.js';
+import { move, pop, render, renderHints } from '../core/nav.js';
 import { state } from '../core/state.js';
 import { sound } from '../sound.js';
 import { confirmDialog } from '../components/overlay.js';
 import { isLocked } from '../components/passcode.js';
 import { offerBackupBeforeUninstall, saveAction, saveSummary } from '../components/savegames.js';
-import { ageBadge, badgeText, descriptionState, loadTickets, storeRetryDelay } from '../core/item-info-rules.js';
+import { ageBadge, badgeText, descriptionCredit, descriptionState, loadTickets, storeRetryDelay } from '../core/item-info-rules.js';
+import { areaOn } from '../core/areas.js';
+import { openLink } from '../core/links.js';
 
 let rescanOnReturn = false;
 
@@ -25,11 +27,26 @@ window.addEventListener('focus', async () => {
   if (page?.id === 'detail' && !state.library.some((i) => i.id === page.item.id)) pop();
 });
 
+/**
+ * A long title and several rows of buttons leave less room: the description gives up lines (its ellipsis stays), so that nothing is
+ * pushed under the hint bar. Two lines at least.
+ */
+function fitDescription(page) {
+  const main = page?.querySelector('.detail-main'), desc = page?.querySelector('.detail-desc');
+  if (!main || !desc) return;
+  desc.style.webkitLineClamp = '';
+  const style = getComputedStyle(page);
+  const room = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  for (let lines = 5; lines >= 2 && main.offsetHeight > room; lines--) desc.style.webkitLineClamp = lines;
+}
+
 /** Logo image if one loads, otherwise the name as headline. */
 function logoOrTitle(item) {
   const title = el('h1', { className: 'detail-title', textContent: item.name });
   loadFirst(item.art?.logo, (url) => {
     const img = el('img', { className: 'detail-logo', src: url, alt: item.name });
+    // A logo can be taller than the headline it replaces.
+    img.addEventListener('load', () => fitDescription(img.closest('.detail')));
     title.replaceWith(img);
   });
   return title;
@@ -80,11 +97,27 @@ export function detailPage(item) {
         this.loadSaves();
       }
       this.list = this.actions();
-      this.index = Math.min(this.index, this.list.length - 1);
       const d = this.details;
+      const shown = descriptionState(d, !!this.retryTimer);
 
       this.buttons = this.list.map((a) => el('button', { className: 'action', tabIndex: -1 },
         el('span', { className: 'action-icon' }, iconEl(a.icon)), a.label));
+      const actionButtons = [...this.buttons];
+
+      // Where the description comes from. With an article to open the line is the last button of the page.
+      const credit = shown === 'text' ? descriptionCredit(d, { browser: areaOn('browser') }) : null;
+      let creditLine = null;
+      if (credit) {
+        const name = credit.store ? t('detail.credit.store', { name: credit.store }) : t('detail.credit.wikipedia');
+        if (credit.url) {
+          creditLine = el('button', { className: 'action detail-credit', tabIndex: -1, textContent: name });
+          this.buttons.push(creditLine);
+          this.list.push({ label: t('detail.openArticle'), run: () => openLink(credit.url, 'detail') });
+        } else {
+          creditLine = el('p', { className: 'detail-credit', textContent: credit.address ? `${name} · ${credit.address}` : name });
+        }
+      }
+      this.index = Math.min(this.index, this.list.length - 1);
 
       const facts = [
         [t('detail.lastPlayed'), it.type === 'app' ? null : relativeTime(it.lastPlayed)],
@@ -101,7 +134,6 @@ export function detailPage(item) {
         [t('detail.launch'), d?.customLaunch ? t('detail.customLaunch') : null]
       ].filter(([, v]) => v);
 
-      const shown = descriptionState(d, !!this.retryTimer);
       const description = shown === 'text' ? d.description : shown === 'none' ? t('detail.noDescription') : t('detail.loadingInfo');
       // The rating the age limit goes by (a kept stricter one included): shown only, nothing to choose here.
       // In the rating system that counts now ("USK 12", "PEGI 16", "ESRB T"); Steam's own age or a kept floor as a plain age.
@@ -111,11 +143,13 @@ export function detailPage(item) {
       root.append(el('div', { className: 'detail' },
         el('section', { className: 'detail-main' },
           logoOrTitle(it),
-          el('div', { className: 'detail-actions' }, this.buttons),
-          el('p', { className: 'detail-desc', textContent: description })),
+          el('div', { className: 'detail-actions' }, actionButtons),
+          el('p', { className: 'detail-desc', textContent: description }),
+          creditLine),
         el('aside', { className: 'detail-info about' },
           badge ? el('span', { className: 'age-badge', textContent: badge.text, title: badge.title, ariaLabel: badge.title }) : null,
           el('dl', {}, facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])))));
+      fitDescription(root.querySelector('.detail'));
       setBackground(it);
       setDetailHero(it);
       scheduleTrailer(it, 700);
@@ -181,6 +215,15 @@ export function detailPage(item) {
     activate() {
       return this.list[this.index]?.run();
     },
+    /** A mouse click: the credit button under the description is not in the row of buttons, so its place is looked up. */
+    pointer(node, _index, dispatch) {
+      const index = this.buttons.indexOf(node);
+      if (index < 0) return;
+      this.index = index;
+      this.update();
+      renderHints();
+      dispatch('a');
+    },
     handle(action) {
       switch (action) {
         case 'left': return move(this, -1, this.list.length, true);
@@ -200,7 +243,9 @@ export function detailPage(item) {
           const best = rowsAway.filter((c) => Math.abs(c.dy - nearestRow) < 8).sort((a, b) => a.dx - b.dx)[0];
           this.index = best.i;
           sound.move();
-          return this.update();
+          this.update();
+          // The A hint names the focused button: move() does this for left and right.
+          return renderHints();
         }
         case 'a': return attempt(() => this.activate());
         case 'y': return toggleFavorite(this.item);

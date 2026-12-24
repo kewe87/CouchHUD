@@ -52,6 +52,11 @@ public sealed class GameSessionTracker(IProcessProbe probe)
     private Dictionary<int, ProcessStamp> _known = [];
     // Since when only Steam vouches for the game (no process of it is left).
     private DateTimeOffset? _steamOnlySince;
+    // The Steam app whose session without any process was given up by hand: Steam's word alone does not bring it back.
+    private string? _givenUpApp;
+
+    /// <summary>Whether the parental rules are enforced right now: then no session is given up by hand, and one given up before counts again.</summary>
+    public Func<bool>? RulesEnforced { get; set; }
 
     /// <summary>Steam still names the app but no process of the game is left: believed this long, then the entry ends.</summary>
     public TimeSpan SteamOnlyGrace { get; init; } = TimeSpan.FromSeconds(45);
@@ -92,10 +97,33 @@ public sealed class GameSessionTracker(IProcessProbe probe)
     {
         lock (_gate)
         {
+            if (SteamStore.AppIdOf(item) == _givenUpApp) _givenUpApp = null;
             _pending = item;
             _pendingSince = now;
             return _pendingLaunch = ++_launchSerial;
         }
+    }
+
+    /// <summary>
+    /// Gives up the current session when it rests on Steam's "running" value alone and never showed a process: there is nothing to
+    /// end, and the value can stay stale. Steam's word for this app is ignored from then on, until Steam lets go of it, the game is
+    /// started again or the parental rules are enforced. Nothing is given up while they are (a child could stop its play time that
+    /// way), and nothing is counted as played. False: the session stays.
+    /// </summary>
+    public bool GiveUpWithoutProcess()
+    {
+        if (RulesEnforced?.Invoke() ?? false) return false;
+        GameSession session;
+        lock (_gate)
+        {
+            if (_current is not { } current || _known.Count > 0 || SteamStore.AppIdOf(current.Item) is not { } app) return false;
+            session = current;
+            _givenUpApp = app;
+            _current = null;
+            _steamOnlySince = null;
+        }
+        Ended?.Invoke(session, 0);
+        return true;
     }
 
     /// <summary>A launch was started and its game has not shown up yet (within <see cref="StartGrace"/>).</summary>
@@ -108,7 +136,8 @@ public sealed class GameSessionTracker(IProcessProbe probe)
     {
         var items = Library?.Invoke();
         bool need;
-        lock (_gate) need = _current is not null || _pending is not null;
+        // A given up app is watched too: Steam has to be seen letting go of it.
+        lock (_gate) need = _current is not null || _pending is not null || _givenUpApp is not null;
         if (!need && items is null)
         {
             lock (_gate) _others = [];
@@ -119,9 +148,12 @@ public sealed class GameSessionTracker(IProcessProbe probe)
         var parents = probe.ParentMap();
         var starts = probe.StartTimes();
         var steam = probe.SteamRunningAppId();
+        var enforced = RulesEnforced?.Invoke() ?? false;
         var raise = new List<Action>();
         lock (_gate)
         {
+            if (_givenUpApp is not null && (enforced || steam.ToString() != _givenUpApp)) _givenUpApp = null;
+            if (_givenUpApp is not null) steam = 0;
             TickCurrent(now, snapshot, parents, starts, steam, raise);
             ScanOthers(now, items, snapshot, parents, starts, steam, raise);
         }

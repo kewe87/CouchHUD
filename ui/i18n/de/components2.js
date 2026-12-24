@@ -135,6 +135,7 @@ export default {
   'quick.forceConfirm': '{name} sofort beenden? Nicht gespeicherter Fortschritt geht verloren.',
   'quick.forceButton': 'Erzwingen',
   'quick.forced': '{name} beendet',
+  'quick.givenUp': '{name} gilt nicht mehr als laufend. Falls es noch offen ist, bitte im Spiel beenden.',
   'quick.appVolume': 'Lautstärke pro App',
   'quick.appVolumeDetail': 'Spiel, Browser, Chat einzeln regeln',
   'quick.audioOutput': 'Audio-Ausgang',

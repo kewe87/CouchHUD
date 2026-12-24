@@ -51,6 +51,35 @@ Compress-Archive -Path $Folder -DestinationPath $zip
 $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $size = (Get-Item $zip).Length
 
+# CouchHUD does not load code built against a newer CouchHud.Sdk assembly than its own (that assembly carries CouchHUD's version), so
+# minCouchHud must not be lower than what any DLL in the package references. Read as metadata only: nothing from the package is loaded.
+$minText = [string]$template['minCouchHud']
+if ($minText -notmatch '^v?(\d+)\.(\d+)(?:\.(\d+))?') { throw "The statement has no readable minCouchHud ('$minText')." }
+$min = [Version]::new([int]$Matches[1], [int]$Matches[2], [int]($Matches[3] ?? 0))
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::OpenRead($zip)
+try {
+    foreach ($item in $archive.Entries | Where-Object { $_.Name -like '*.dll' }) {
+        $image = [IO.MemoryStream]::new()
+        $source = $item.Open()
+        try { $source.CopyTo($image) } finally { $source.Dispose() }
+        $image.Position = 0
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new($image)
+        try {
+            if (-not $pe.HasMetadata) { continue }
+            $md = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+            foreach ($handle in $md.AssemblyReferences) {
+                $reference = $md.GetAssemblyReference($handle)
+                if ($md.GetString($reference.Name) -ne 'CouchHud.Sdk') { continue }
+                $needed = [Version]::new($reference.Version.Major, $reference.Version.Minor, [Math]::Max($reference.Version.Build, 0))
+                if ($needed -gt $min) { throw "$($item.FullName) references CouchHud.Sdk $needed, but minCouchHud is '$minText'. Raise minCouchHud to $needed or build against the older SDK." }
+            }
+        }
+        finally { $pe.Dispose() }
+    }
+}
+finally { $archive.Dispose() }
+
 # 2. The key, and a check that it is the one compiled into CouchHUD (else the statement would not count as first-party).
 $protectedBytes = [Convert]::FromBase64String([IO.File]::ReadAllText($KeyFile).Trim())
 $plainBytes = [System.Security.Cryptography.ProtectedData]::Unprotect($protectedBytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)

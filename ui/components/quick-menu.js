@@ -122,6 +122,14 @@ function goTab(index) {
   switchTab(index);
 }
 
+/** Says what really happened: `givenUp` means nothing was ended, only the entry was dropped. */
+async function quitSession(force, name) {
+  const result = await attempt(() => api.quitGame(force), t('quick.quitFailed'));
+  if (result === undefined) return;
+  if (result?.givenUp) return toast(t('quick.givenUp', { name }), 8000, { long: true });
+  toast(force ? t('quick.forced', { name }) : t('quick.quitting', { name }));
+}
+
 function rows() {
   const list = [];
   const s = state.session;
@@ -133,7 +141,7 @@ function rows() {
       label: t('quick.quit'),
       run: async () => {
         if (!(await confirmDialog(t('quick.quitConfirm', { name: s.name }), t('quick.quitButton'), { danger: true }))) return;
-        if ((await attempt(() => api.quitGame(), t('quick.quitFailed'))) !== undefined) toast(t('quick.quitting', { name: s.name }));
+        await quitSession(false, s.name);
       }
     });
     list.push({
@@ -143,7 +151,7 @@ function rows() {
       detail: t('quick.forceDetail'),
       run: async () => {
         if (!(await confirmDialog(t('quick.forceConfirm', { name: s.name }), t('quick.forceButton'), { danger: true }))) return;
-        if ((await attempt(() => api.quitGame(true), t('quick.quitFailed'))) !== undefined) toast(t('quick.forced', { name: s.name }));
+        await quitSession(true, s.name);
       }
     });
   }
@@ -180,7 +188,7 @@ function rows() {
       label: a.label,
       detail: a.detail,
       run: async () => {
-        const message = await attempt(() => withUnlock(() => withParentGrant(() => api.runQuickAction(a.plugin, a.id)), () => ensureUnlocked(t('plugins.codeReason'))), a.label);
+        const message = await attempt(() => withUnlock(() => withParentGrant(() => api.runQuickAction(a.plugin, a.id)), () => ensureUnlocked(t('plugin.fn.unlockReason'))), a.label);
         if (message) toast(message);
       }
     });

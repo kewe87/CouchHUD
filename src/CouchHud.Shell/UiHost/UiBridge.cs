@@ -322,11 +322,13 @@ public sealed class UiBridge(Hud hud, CoreWebView2 web)
                 });
             }
             case "searchStore":
-                return await hud.SearchStoreAsync(StringArg(0));
+                // (query, source): source is "steam" (also when left out), "ms" or "gog"; anything else is refused.
+                return await hud.SearchStoreAsync(StringArg(0),
+                    Arg(1).ValueKind == JsonValueKind.String ? Arg(1).GetString() : Arg(1).ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : throw new ArgumentException($"{method}: source must be a string or null"));
             case "getItemInfo":
                 return await hud.GetItemInfoAsync(StringArg(0));
             case "setStoreMatch":
-                // (id, match, name): match is an app id, "none", or null for automatic. Checks: Hud.SetStoreMatchAsync.
+                // (id, match, name): match is an app id, "ms:…", "gog:…", "none", or null for automatic. Checks: Hud.SetStoreMatchAsync.
                 return await hud.SetStoreMatchAsync(StringArg(0),
                     Arg(1).ValueKind == JsonValueKind.String ? Arg(1).GetString() : Arg(1).ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : throw new ArgumentException($"{method}: match must be a string or null"),
                     Arg(2).ValueKind == JsonValueKind.String ? Arg(2).GetString() : null);
@@ -424,8 +426,8 @@ public sealed class UiBridge(Hud hud, CoreWebView2 web)
                 await hud.ResumeGameAsync();
                 return null;
             case "quitGame":
-                await hud.QuitGameAsync(Arg(0).ValueKind == JsonValueKind.True);
-                return null;
+                // Null: the game was ended. { givenUp }: only the entry was dropped, the page words it differently.
+                return await hud.QuitGameAsync(Arg(0).ValueKind == JsonValueKind.True) ? new { givenUp = true } : null;
             case "getAudio":
                 return hud.GetAudio();
             case "setVolume":

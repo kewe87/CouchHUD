@@ -862,17 +862,19 @@ async function privacyGrant(key) {
   return protectedGrant(t('settings.privacy.parentReason'), { action: 'privacy', item: key }, true);
 }
 
-const PRIVACY_REASON_KEYS = { offline: 'settings.privacy.offlineFirst', search: 'settings.privacy.searchFirst', catalog: 'settings.privacy.catalogFirst' };
+const PRIVACY_REASON_KEYS = { offline: 'settings.privacy.offlineFirst', search: 'settings.privacy.searchFirst', catalog: 'settings.privacy.catalogFirst', artwork: 'settings.privacy.artworkFirst' };
 
 const privacyToggle = (key, label, desc) => ({
   ...toggle(key, label, desc),
   // Offline overrides every switch below it: they show as off and cannot be changed until Offline is off.
-  value: () => privacyShown(settings, key),
-  disabled: () => privacyDisabled(settings, key),
+  // "Cover & game info" off does the same for the sources of game info it stops.
+  value: () => privacyShown(settings, key, !!parental.status?.enabled),
+  disabled: () => privacyDisabled(settings, key, !!parental.status?.enabled),
   run: async () => {
-    if (privacyDisabled(settings, key)) {
-      // i18n-used: settings.privacy.offlineFirst settings.privacy.searchFirst settings.privacy.catalogFirst
-      toast(t(PRIVACY_REASON_KEYS[privacyDisabledReason(settings, key)] ?? 'settings.privacy.offlineFirst'));
+    const parentalOn = !!parental.status?.enabled;
+    if (privacyDisabled(settings, key, parentalOn)) {
+      // i18n-used: settings.privacy.offlineFirst settings.privacy.searchFirst settings.privacy.catalogFirst settings.privacy.artworkFirst
+      toast(t(PRIVACY_REASON_KEYS[privacyDisabledReason(settings, key, parentalOn)] ?? 'settings.privacy.offlineFirst'));
       return;
     }
     if (!(await privacyGrant(key))) return;
@@ -892,6 +894,9 @@ function privacyItems() {
     privacyToggle('pluginAutoUpdate', t('settings.privacy.autoUpdate'), t('settings.privacy.autoUpdateDesc')),
     privacyToggle('netSystemUpdates', t('settings.privacy.system'), t('settings.privacy.systemDesc')),
     privacyToggle('onlineArtwork', t('settings.privacy.artwork'), t('settings.privacy.artworkDesc')),
+    privacyToggle('netMicrosoftStore', t('settings.privacy.microsoft'), t('settings.privacy.microsoftDesc')),
+    privacyToggle('netGog', t('settings.privacy.gog'), t('settings.privacy.gogDesc')),
+    privacyToggle('netWikipedia', t('settings.privacy.wikipedia'), t('settings.privacy.wikipediaDesc')),
     privacyToggle('netSaves', t('settings.privacy.saves'), t('settings.privacy.savesDesc')),
     ...pluginServiceToggles(),
     info(t('settings.privacy.pluginNoteTitle'), t('settings.privacy.pluginNote')),

@@ -166,7 +166,9 @@ public static class AccountPassword
 
 /// <summary>
 /// Task Manager off while the couch is locked: it could start explorer or end CouchHud.
-/// A per-user policy that is removed again in PC mode, on quit and by the recovery.
+/// A per-user policy that is removed again in PC mode and on quit. The recovery asks for that too, but where only the service may
+/// write the value it can refuse without an approval (after a crash loop): then it stays until an administrator releases it (the
+/// way back of the console setup, or "Clean up" in the settings).
 /// </summary>
 public static class TaskManagerPolicy
 {

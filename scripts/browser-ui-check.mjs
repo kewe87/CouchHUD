@@ -492,6 +492,404 @@ try {
   await openTv();
   tv = await tvRows();
   check(tv?.labels.join() === 'Ausschalten,Lautstärke,Eingang wählen,Aktualisieren,Fernseher entfernen' && tv.details[1] === '18 %', 'TV page (de), TV on: German rows', tv);
+
+  // 17. Removing an own entry when the unlock ran out while the menu was open: the host refuses with "locked", the code entry opens and
+  // the removal is made once more; cancelled, there is no second call and no error.
+  const press = async (label) => {
+    for (let i = 0; i < 20; i++) {
+      const at = await evaluate(`(() => { const rows = [...document.querySelectorAll('#overlay .menu li[data-index]')]; return { to: rows.findIndex((li) => (li.querySelector('.menu-label') ?? li).textContent.trim().endsWith(${JSON.stringify(label)})), focus: rows.findIndex((li) => li.classList.contains('focused')) }; })()`);
+      if (at.to >= 0 && at.to === at.focus) return key('Enter');
+      await key(at.to >= 0 && at.to < at.focus ? 'ArrowUp' : 'ArrowDown');
+    }
+    throw new Error(`no menu entry ${label}: ${await overlay()}`);
+  };
+  const removeLocked = async () => {
+    await openApp('lang=en&fresh&quiet');
+    await evaluate(`(async () => {
+      const host = window.couchhud;
+      const remove = host.removeEntry;
+      window.__removes = 0;
+      window.__toasts = [];
+      new MutationObserver(() => window.__toasts.push(document.querySelector('#toast').textContent)).observe(document.querySelector('#toast'), { childList: true });
+      host.removeEntry = async (id) => { if (++window.__removes === 1) throw Object.assign(new Error('Gesperrt: erst entsperren'), { locked: true }); return remove(id); };
+      host.getSecurity = async () => ({ couchLock: 'controller', unlocked: false, asShell: true, hasPasscode: true });
+      host.unlock = async () => ({ ok: true });
+      const { state } = await import('/core/state.js');
+      const { push } = await import('/core/nav.js');
+      const { detailPage } = await import('/views/detail.js');
+      const { editItemMenu } = await import('/components/library-tools.js');
+      const item = state.library.find((i) => i.id === 'custom:kodi');
+      push(detailPage(item));
+      await editItemMenu(item);
+    })()`);
+    await sleep(300);
+    await press('Remove from library');
+    await sleep(300);
+    await press('Remove');
+    await sleep(500);
+  };
+  const removed = () => evaluate(`(async () => ({ calls: window.__removes, toasts: window.__toasts, view: (await import('/core/nav.js')).currentView().id, there: (await import('/core/state.js')).state.library.some((i) => i.id === 'custom:kodi') }))()`);
+  await removeLocked();
+  let r = await removed();
+  check(r.view === 'passcode' && r.calls === 1, 'remove refused as locked: the code entry opens', r);
+  if (r.view === 'passcode') for (let i = 0; i < 6; i++) await key('ArrowUp');
+  await sleep(700);
+  r = await removed();
+  check(r.calls === 2 && !r.there && r.toasts.at(-1)?.includes('Kodi') && !r.toasts.some((x) => x.includes('Gesperrt')), 'after the code the removal is made once more and succeeds', r);
+  await removeLocked();
+  // Menu (M) cancels a code entry; Escape is the B button, part of a code there.
+  await key('m');
+  await sleep(500);
+  r = await removed();
+  check(r.calls === 1 && r.there && r.view !== 'passcode' && r.toasts.length === 0, 'code entry cancelled: no second call, no error, the entry stays', r);
+
+  // 18. An own name of 200 characters on the Apps page: two lines in the tile, clear of the icon or monogram.
+  await openApp('lang=en&fresh&quiet');
+  await evaluate(`(async () => {
+    const { state } = await import('/core/state.js');
+    const { render } = await import('/core/nav.js');
+    const icon = state.library.find((i) => i.id === 'custom:kodi').art.icon;
+    const spaced = 'A very long entry name with many words '.repeat(6).slice(0, 200);
+    const word = 'Unbreakableword'.repeat(14).slice(0, 200);
+    const mk = (id, name, icons) => ({ id: 'custom:' + id, source: 'custom', type: 'app', name, favorite: false, lastPlayed: Date.now(), art: { cover: [], hero: [], logo: [], icon: icons } });
+    state.library.unshift(mk('s1', spaced, icon), mk('s2', spaced, []), mk('w1', word, icon), mk('w2', word, []));
+    render();
+  })()`);
+  await key('e');
+  await key('e');
+  await sleep(600);
+  const long = await evaluate(`[...document.querySelectorAll('.grid-apps .tile')].filter((t) => t.querySelector('.gen-name')?.textContent.length === 200).map((t) => {
+    const name = t.querySelector('.gen-name');
+    const picture = t.querySelector('.gen-icon') ?? (() => { const range = document.createRange(); range.selectNodeContents(t.querySelector('.gen-mark')); return range; })();
+    const n = name.getBoundingClientRect(), p = picture.getBoundingClientRect(), a = t.querySelector('.art').getBoundingClientRect();
+    return { lines: Math.round(name.offsetHeight / parseFloat(getComputedStyle(name).lineHeight)), pictureBottom: Math.round(p.bottom), nameTop: Math.round(n.top), inside: p.width > 0 && p.top >= a.top && n.left >= a.left && n.right <= a.right };
+  })`);
+  check(long.length === 4 && long.every((x) => x.lines === 2 && x.pictureBottom <= x.nameTop && x.inside), 'long names: two lines, clear of the icon, inside the tile', long);
+
+  // 19. Quitting from the Guide menu: an answer { givenUp } says that nothing was ended, null says what it always said.
+  await openApp('lang=en&fresh&quiet');
+  for (const [row, button, answer, text] of [
+    ['Quit game', 'Quit', { givenUp: true }, 'Racer no longer counts as running. If it is still open, please quit it in the game.'],
+    ['Force quit (not responding)', 'Force quit', { givenUp: true }, 'Racer no longer counts as running. If it is still open, please quit it in the game.'],
+    ['Quit game', 'Quit', null, 'Racer is closing'],
+    ['Force quit (not responding)', 'Force quit', null, 'Racer closed']
+  ]) {
+    const at = await evaluate(`(async () => {
+      window.couchhud.quitGame = async () => (${JSON.stringify(answer)});
+      const { state } = await import('/core/state.js');
+      const { quick, openQuickMenu } = await import('/components/quick-menu.js');
+      document.querySelector('#toast').textContent = '';
+      const session = { id: 'x', name: 'Racer', started: Date.now() };
+      window.couchhud.getSession = async () => session;
+      state.session = session;
+      await openQuickMenu();
+      quick.index = quick.rows.findIndex((r) => r.label === ${JSON.stringify(row)});
+      return quick.index;
+    })()`);
+    if (at < 0) throw new Error(`no quick row ${row}`);
+    await key('Enter');
+    await sleep(300);
+    await press(button);
+    await sleep(300);
+    const shown = await evaluate(`document.querySelector('#toast').textContent`);
+    check(shown === text, `${row}, answer ${JSON.stringify(answer)}: the toast says what happened`, shown);
+  }
+
+  // 20. A name of 200 characters, with and without spaces: one line in the Apps heading beside one line of facts, at most
+  // three lines as the detail title, the buttons and the description still on screen.
+  // Visible text lines: the distinct tops of the text's boxes, without those the element's own box cuts away.
+  const rows = `(e) => {
+    const range = document.createRange(); range.selectNodeContents(e);
+    const half = parseFloat(getComputedStyle(e).fontSize) / 2, bottom = e.getBoundingClientRect().bottom, tops = [];
+    for (const r of range.getClientRects()) if (r.top < bottom - 2 && !tops.some((t) => Math.abs(t - r.top) < half)) tops.push(r.top);
+    return tops.length;
+  }`;
+  for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const [kind, name] of [['with spaces', 'A very long entry name with many words '.repeat(6).slice(0, 200)], ['without spaces', 'Unbreakableword'.repeat(14).slice(0, 200)]]) {
+      await openApp('lang=en&fresh&quiet&motion=off');
+      const head = await evaluate(`(async () => {
+        const { state } = await import('/core/state.js');
+        const nav = await import('/core/nav.js');
+        const item = state.library.find((i) => i.id === 'custom:kodi');
+        item.name = ${JSON.stringify(name)};
+        nav.switchTab(nav.tabViews().findIndex((v) => v.id === 'apps'));
+        const view = nav.currentView();
+        view.index = view.list.findIndex((i) => i.id === item.id);
+        view.update({ instant: true });
+        const rows = ${rows};
+        const h2 = document.querySelector('.grid-title h2'), meta = document.querySelector('.grid-title .meta');
+        return { name: rows(h2), cut: h2.scrollWidth > h2.clientWidth, facts: rows(meta), whole: meta.scrollWidth <= meta.clientWidth && meta.getBoundingClientRect().right <= innerWidth };
+      })()`);
+      check(head.name === 1 && head.cut && head.facts === 1 && head.whole, `${width}x${height}, long name ${kind}: one line in the heading, the facts whole on one line`, head);
+      const detail = await evaluate(`(async () => {
+        const { state } = await import('/core/state.js');
+        const { push } = await import('/core/nav.js');
+        const { detailPage } = await import('/views/detail.js');
+        const item = state.library.find((i) => i.type === 'game');
+        item.name = ${JSON.stringify(name)};
+        item.art = { ...item.art, logo: [] };
+        push(detailPage(item));
+        await new Promise((r) => setTimeout(r, 800));
+        const rows = ${rows};
+        const inView = (e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; };
+        const title = document.querySelector('.detail-title'), desc = document.querySelector('.detail-desc');
+        return { title: rows(title), wide: title.scrollWidth > title.clientWidth + 1, buttons: [...document.querySelectorAll('.detail-actions .action')].every(inView), desc: !!desc && inView(desc) };
+      })()`);
+      check(detail.title === 3 && !detail.wide && detail.buttons && detail.desc, `${width}x${height}, long name ${kind}: three lines of title, buttons and description on screen`, detail);
+
+      // 21. A collection page has the entry's name among its facts: the name is cut, source, count and the collection stay whole.
+      await openApp('lang=en&fresh&quiet&motion=off');
+      const collection = await evaluate(`(async () => {
+        const { state } = await import('/core/state.js');
+        const nav = await import('/core/nav.js');
+        const { collectionPage } = await import('/views/collection.js');
+        state.library.find((i) => i.id === 'custom:kodi').name = ${JSON.stringify(name)};
+        const page = collectionPage('koop');
+        nav.push(page);
+        page.index = page.list.findIndex((i) => i.id === 'custom:kodi');
+        page.update({ instant: true });
+        const rows = ${rows};
+        const h2 = document.querySelector('.grid-title h2'), part = document.querySelector('.grid-title .meta-name'), facts = document.querySelector('.grid-title .meta-facts');
+        const box = facts.getBoundingClientRect();
+        return { title: h2.scrollWidth <= h2.clientWidth, cut: part.scrollWidth > part.clientWidth, lines: [rows(part), rows(facts)], whole: box.width > 0 && box.right <= innerWidth };
+      })()`);
+      check(collection.title && collection.cut && collection.lines.join() === '1,1' && collection.whole,
+        `${width}x${height}, long name ${kind}: cut on the collection page, its facts whole`, collection);
+    }
+
+    // 22. The line naming where a description comes from: under the description, on screen, reached and opened with the controller.
+    await openApp('lang=en&fresh&quiet&motion=off&desc=wikipedia');
+    await evaluate(`(async () => {
+      const { state } = await import('/core/state.js');
+      const { push } = await import('/core/nav.js');
+      const { detailPage } = await import('/views/detail.js');
+      push(detailPage(state.library.find((i) => i.type === 'game')));
+      await new Promise((r) => setTimeout(r, 900));
+    })()`);
+    const credit = () => evaluate(`(() => {
+      const c = document.querySelector('.detail-credit');
+      if (!c) return null;
+      const box = c.getBoundingClientRect(), desc = document.querySelector('.detail-desc').getBoundingClientRect();
+      return { tag: c.tagName, text: c.textContent, focused: c.classList.contains('focused'), below: box.top >= desc.bottom - 1, inside: box.bottom <= innerHeight && box.right <= innerWidth };
+    })()`);
+    let line = await credit();
+    check(line?.tag === 'BUTTON' && line.text === 'Source: Wikipedia, CC BY-SA 4.0' && !line.focused && line.below && line.inside, `${width}x${height}: the Wikipedia line is a button under the description`, line);
+    for (let i = 0; i < 4 && !(await credit()).focused; i++) await key('ArrowDown');
+    line = await credit();
+    check(line.focused, `${width}x${height}: down reaches the Wikipedia line`, line);
+    // The A hint follows the focus on every way it moves, up and down included.
+    const hintA = () => evaluate(`document.querySelector('#hints .hint[data-btn="A"]')?.textContent ?? null`);
+    check((await hintA()) === 'AOpen the article', `${width}x${height}: on the Wikipedia line the A hint says it opens the article`, await hintA());
+    await key('ArrowUp');
+    const above = await evaluate(`document.querySelector('.detail-actions .action.focused')?.lastChild.textContent`);
+    check(!!above && (await hintA()) === `A${above}`, `${width}x${height}: back up on the buttons the A hint names the focused button`, [above, await hintA()]);
+    for (let i = 0; i < 4 && !(await credit()).focused; i++) await key('ArrowDown');
+    await clearCalls();
+    await key('Enter');
+    await sleep(400);
+    check((await calls('openUrl'))[0]?.[1] === 'https://en.wikipedia.org/wiki/Example', `${width}x${height}: A opens the article in CouchHUD's browser`, await calls('openUrl'));
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  for (const [query, expected] of [
+    ['desc=wikipedia&areas=games,apps', 'P:Source: Wikipedia, CC BY-SA 4.0 · https://en.wikipedia.org/wiki/Example'],
+    ['desc=ms', 'P:Source: Microsoft Store'], ['desc=gog', 'P:Source: GOG'], ['desc=steam', null], ['', null]
+  ]) {
+    await openApp(`lang=en&fresh&quiet&motion=off&${query}`);
+    const shown = await evaluate(`(async () => {
+      const { state } = await import('/core/state.js');
+      const { push } = await import('/core/nav.js');
+      const { detailPage } = await import('/views/detail.js');
+      push(detailPage(state.library.find((i) => i.type === 'game')));
+      await new Promise((r) => setTimeout(r, 900));
+      const c = document.querySelector('.detail-credit');
+      return c ? c.tagName + ':' + c.textContent : null;
+    })()`);
+    check(shown === expected, `description source "${query}": ${expected ?? 'no line'}`, shown);
+  }
+
+  // 23. "Store entry": the store is chosen before the search, a hit names it and is saved with it; with the other two switched off
+  // there is no question.
+  await openApp('lang=en&fresh&quiet&motion=off');
+  const openStore = () => evaluate(`(async () => {
+    const { state } = await import('/core/state.js');
+    const { storeMatchMenu } = await import('/components/item-info.js');
+    storeMatchMenu(state.library.find((i) => i.type === 'game' && i.source !== 'steam'));
+    return true;
+  })()`);
+  await openStore();
+  await sleep(500);
+  await press('Search the store');
+  await sleep(400);
+  const sources = await evaluate(`[...document.querySelectorAll('#overlay .menu li[data-index]')].map((li) => (li.querySelector('.menu-label') ?? li).textContent.trim())`);
+  check(['Steam', 'Microsoft Store', 'GOG'].every((s) => sources.some((l) => l.endsWith(s))), 'the store to search is asked first', sources);
+  await press('Microsoft Store');
+  await sleep(400);
+  await evaluate(`import('/core/nav.js').then((n) => { n.currentView().submit(); })`);
+  await sleep(900);
+  check((await overlay())?.includes('Microsoft Store 9P8DL6W0JBB8') && (await calls('searchStore'))[0]?.[2] === 'ms', 'the hits come from that store and name it', await overlay());
+  await press('Hades');
+  await sleep(500);
+  check((await calls('setStoreMatch'))[0]?.[2] === 'ms:9P8DL6W0JBB8', 'the pick is saved with its store', await calls('setStoreMatch'));
+  await evaluate(`(async () => { await window.couchhud.setSetting('netMicrosoftStore', false); await window.couchhud.setSetting('netGog', false); })()`);
+  await openStore();
+  await sleep(500);
+  await press('Search the store');
+  await sleep(500);
+  check(await evaluate(`!!document.querySelector('.osk') && document.body.textContent.includes('Search in: Steam')`), 'only Steam left: straight to the search', await overlay());
+
+  // 24. A picture that does not load (a store's, not downloaded yet) gives way to the next of the list, then to the next kind: the
+  // screensaver's slide and the backdrop's color.
+  await openApp('lang=en&fresh&quiet&motion=off');
+  const fallback = await evaluate(`(async () => {
+    const { state } = await import('/core/state.js');
+    const { setAmbient } = await import('/core/media.js');
+    const saver = await import('/core/screensaver.js');
+    const paint = (color) => { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 8, 8); return c.toDataURL(); };
+    const red = paint('rgb(255, 0, 0)'), blue = paint('rgb(0, 0, 255)'), gone = '/__missing.png';
+    const wait = () => new Promise((r) => setTimeout(r, 700));
+    const slide = async (art) => {
+      state.library = [{ id: 'x', name: 'X', type: 'game', art }];
+      saver.startScreensaver('art');
+      await wait();
+      const shown = document.querySelector('#screensaver .saver-slide')?.style.backgroundImage ?? '';
+      saver.stopScreensaver();
+      await wait();
+      return shown.includes(red) ? 'red' : shown.includes(blue) ? 'blue' : shown;
+    };
+    const library = state.library;
+    const ambient = async (art) => {
+      await setAmbient({ id: 'a' + art.cover.length + art.hero.length + art.cover[0], name: 'X', art }, 120);
+      return document.documentElement.style.getPropertyValue('--ambient');
+    };
+    const r = {
+      slideNext: await slide({ hero: [gone, red], cover: [blue] }),
+      slideKind: await slide({ hero: [gone], cover: [blue] }),
+      slideNone: await slide({ hero: [], cover: [] }),
+      ambientNext: await ambient({ cover: [gone, red], hero: [blue] }),
+      ambientKind: await ambient({ cover: [gone], hero: [blue] }),
+      ambientNone: await ambient({ cover: [gone], hero: [] })
+    };
+    state.library = library;
+    return r;
+  })()`);
+  check(fallback.slideNext === 'red' && fallback.slideKind === 'blue' && fallback.slideNone === '', 'screensaver: the first picture that loads, then the next kind', fallback);
+  check(fallback.ambientNext === 'rgb(255, 0, 0)' && fallback.ambientKind === 'rgb(0, 0, 255)' && fallback.ambientNone === 'hsl(120 70% 45%)',
+    'backdrop color: from the first picture that loads, then the next kind, else the name', fallback);
+
+  // 25. A name of 200 characters on a generated cover tile (Favorites, Games, a collection): three lines at most with an ellipsis,
+  // clear of the icon or monogram.
+  const coverNames = `[...document.querySelectorAll('#view .tile')].filter((t) => t.querySelector('.gen-name')?.textContent.length === 200).map((t) => {
+    const name = t.querySelector('.gen-name');
+    const picture = t.querySelector('.gen-icon') ?? (() => { const range = document.createRange(); range.selectNodeContents(t.querySelector('.gen-mark')); return range; })();
+    const n = name.getBoundingClientRect(), p = picture.getBoundingClientRect(), a = t.querySelector('.art').getBoundingClientRect();
+    return { lines: Math.round(name.clientHeight / parseFloat(getComputedStyle(name).lineHeight)), cut: name.scrollHeight > name.clientHeight + 1,
+      clamp: getComputedStyle(name).webkitLineClamp, clear: p.width > 0 && p.bottom <= n.top + 0.5, inside: n.top >= a.top && n.bottom <= a.bottom + 0.5 };
+  })`;
+  for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await openApp('lang=en&fresh&quiet&motion=off');
+    await evaluate(`(async () => {
+      const { state } = await import('/core/state.js');
+      const icon = state.library.find((i) => i.id === 'custom:kodi').art.icon;
+      const long = 'A very long entry name with many words '.repeat(6).slice(0, 200);
+      state.library.forEach((item, i) => { item.name = long; item.art = { cover: [], hero: [], logo: [], icon: i % 2 ? icon : [] }; });
+    })()`);
+    for (const [where, open] of [
+      ['Favorites', `nav.switchTab(1); nav.switchTab(0);`],
+      ['Games', `nav.switchTab(nav.tabViews().findIndex((v) => v.id === 'games'));`],
+      ['a collection', `nav.push((await import('/views/collection.js')).collectionPage('koop'));`]
+    ]) {
+      const names = await evaluate(`(async () => {
+        const nav = await import('/core/nav.js');
+        ${open}
+        nav.render();
+        await new Promise((r) => setTimeout(r, 500));
+        return ${coverNames};
+      })()`);
+      check(names.length >= 3 && names.every((x) => x.lines === 3 && x.cut && x.clamp === '3' && x.clear && x.inside),
+        `${width}x${height}, long names on the covers of ${where}: three lines with an ellipsis, icon clear`, names.slice(0, 3));
+    }
+    // A skin's small square tiles (Tiefsee, Grünlicht) leave less height: the icon moves up.
+    const square = await evaluate(`(async () => {
+      const nav = await import('/core/nav.js');
+      document.head.append(Object.assign(document.createElement('style'), { textContent: '.shelf .tile { width: 9rem !important; } .shelf .cover, .shelf .hero-art { aspect-ratio: 1 !important; }' }));
+      nav.switchTab(1); nav.switchTab(0);
+      await new Promise((r) => setTimeout(r, 500));
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return [...document.querySelectorAll('.shelf .gen-icon, .shelf .gen-mark')].map((el) => {
+        const name = el.parentElement.querySelector('.gen-name').getBoundingClientRect(), a = el.closest('.art').getBoundingClientRect();
+        if (el.classList.contains('gen-icon')) {
+          const p = el.getBoundingClientRect();
+          return { kind: 'icon', tile: Math.round(a.height), clear: p.bottom <= name.top + 0.5 && p.top >= a.top };
+        }
+        // The monogram's box fills the tile: its letters are one line of the font size, around the middle of the text's rectangle.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const t = range.getBoundingClientRect(), bottom = (t.top + t.bottom) / 2 + parseFloat(getComputedStyle(el).fontSize) / 2;
+        return { kind: 'mark', tile: Math.round(a.height), gap: +(name.top - bottom).toFixed(1), clear: name.top - bottom >= 0.2 * rem - 0.5 };
+      });
+    })()`);
+    check(['icon', 'mark'].every((kind) => square.filter((x) => x.kind === kind).length >= 2) && square.every((x) => x.clear),
+      `${width}x${height}, long names on square covers: icon and monogram clear of the three lines`, square.filter((x) => !x.clear).slice(0, 3));
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+
+  // 26. "Store entry" with something of an earlier match kept: one sentence with the strictest age, whatever the two ages are, and the
+  // confirmation stays reachable.
+  await openApp('lang=en&fresh&quiet&motion=off');
+  for (const [floor, atLeast, age] of [[12, 16, 16], [18, 12, 18], [null, 6, 6], [16, null, 16]]) {
+    const dialog = await evaluate(`(async () => {
+      const { state } = await import('/core/state.js');
+      const { storeMatchMenu } = await import('/components/item-info.js');
+      const { parental } = await import('/components/parental.js');
+      const { closeOverlay } = await import('/components/overlay.js');
+      parental.status = { ...parental.status, enabled: true };
+      window.__info ??= window.couchhud.getItemInfo;
+      window.couchhud.getItemInfo = async (id) => { const view = await window.__info(id); return { ...view, store: { ...view.store, ageFloor: ${floor}, ageAtLeast: ${atLeast} } }; };
+      await storeMatchMenu(state.library.find((i) => i.type === 'game' && i.source !== 'steam'));
+      await new Promise((r) => setTimeout(r, 300));
+      const r = { text: document.querySelector('#overlay .dialog-text').textContent, confirm: [...document.querySelectorAll('#overlay .menu li[data-index]')].some((li) => li.textContent.includes('Confirm the rating')) };
+      closeOverlay();
+      return r;
+    })()`);
+    check(dialog.text.split('Until the parents confirm').length === 2 && (dialog.text.match(/[0-9]+/g) ?? []).join() === String(age) && dialog.confirm,
+      `store entry, kept ${floor}/${atLeast}: one sentence naming ${age}, confirmation offered`, dialog);
+  }
+
+  // 27. The fullest detail page: a title of three lines, a long Wikipedia text with its source button, and two or three rows of
+  // buttons. Everything stays between the tab bar and the hints.
+  for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const [language, rows] of [['en', 2], ['en', 3], ['de', 3]]) {
+      await openApp(`lang=${language}&fresh&quiet&motion=off&desc=wikipedia`);
+      const full = await evaluate(`(async () => {
+        const { state } = await import('/core/state.js');
+        const { push, render } = await import('/core/nav.js');
+        const { detailPage } = await import('/views/detail.js');
+        const details = window.couchhud.getDetails;
+        window.couchhud.getDetails = async (id) => ({ ...(await details(id)), description: 'A long article text about this game and its wide world. '.repeat(30) });
+        const item = state.library.find((i) => i.type === 'game');
+        item.name = 'A very long entry name with many words '.repeat(6).slice(0, 200);
+        item.art = { ...item.art, logo: [] };
+        push(detailPage(item));
+        await new Promise((r) => setTimeout(r, 900));
+        const count = () => new Set([...document.querySelectorAll('.detail-actions .action')].map((b) => b.offsetTop)).size;
+        for (let i = 0; i < 20 && count() < ${rows}; i++) {
+          detailPage.extraActions.push(() => ({ label: 'One more button', icon: '+', run: () => {} }));
+          render();
+        }
+        const top = document.querySelector('#view').getBoundingClientRect().top, bottom = document.querySelector('#hints').getBoundingClientRect().top;
+        const parts = [...document.querySelectorAll('.detail-title, .detail-actions .action, .detail-desc, .detail-credit')].map((e) => e.getBoundingClientRect());
+        const desc = document.querySelector('.detail-desc');
+        return { rows: count(), lines: Math.round(desc.clientHeight / parseFloat(getComputedStyle(desc).lineHeight)), cut: desc.scrollHeight > desc.clientHeight + 1,
+          above: Math.round(Math.min(...parts.map((r) => r.top)) - top), below: Math.round(bottom - Math.max(...parts.map((r) => r.bottom))) };
+      })()`);
+      check(full.rows === rows && full.above >= 0 && full.below >= 0 && full.lines >= 3 && full.cut,
+        `${width}x${height}, ${language}, full detail page with ${rows} button rows: nothing leaves the screen`, full);
+    }
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
 } catch (e) {
   console.log('FAIL', e.message);
   failed++;

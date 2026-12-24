@@ -393,7 +393,13 @@ public partial class App : Application
             Online = net.Allows(CouchHud.Core.Net.NetService.Artwork),
             ExeIcons = path => ExeIcons.Render(path)
         };
-        var storeInfo = new StoreInfoService(politeInfo, Path.Combine(dataDir, "store-cache.json"), () => CouchHud.Core.Localization.Strings.Language, steamIds);
+        var steamInfo = new StoreInfoService(politeInfo, Path.Combine(dataDir, "store-cache.json"), () => CouchHud.Core.Localization.Strings.Language, steamIds);
+        // Steam plus the Microsoft Store, GOG and Wikipedia, each with a client of its own that follows its privacy switch.
+        var storeInfo = new GameInfoService(steamInfo,
+            new MicrosoftStore(GameSources.CreateClient(CouchHud.Core.Net.NetService.MicrosoftStore, net)),
+            new GogStore(GameSources.CreateClient(CouchHud.Core.Net.NetService.Gog, net)),
+            new WikiSource(GameSources.CreateClient(CouchHud.Core.Net.NetService.Wikipedia, net)),
+            Path.Combine(dataDir, GameInfoService.CacheFileName), () => CouchHud.Core.Localization.Strings.Language);
 
         // Plugins the user already had count as approved the first time; from then on only installed or approved ones load.
         PluginTrust.UseKey(() => DataKey.Get(dataDir));
@@ -469,10 +475,20 @@ public partial class App : Application
             ]);
         // The store match: the user's pick, else the scanned name (a rename never changes the age rating).
         storeInfo.Lookup = library.StoreLookupOf;
+        // Who else reads a cached answer of the other sources: a rating that gets milder stays for each of them.
+        storeInfo.Items = () => library.Items;
         // An automatic match that loses a known rating keeps it as the floor until the parents confirm.
         storeInfo.RatingDropped = (item, age) => library.KeepAgeFloor(item.Id, age);
         artwork.StoreMatchOf = id => config.Current.Overrides.GetValueOrDefault(id)?.StoreMatch;
         artwork.ArtworkMatchOf = id => config.Current.Overrides.GetValueOrDefault(id)?.ArtworkMatch;
+        // Cover and banner of the Microsoft Store and GOG; the store's own privacy switch is asked every time.
+        artwork.StorePicturesOf = storeInfo.PicturesAsync;
+        artwork.StoreAllowed = source => source switch
+        {
+            StoreMatches.Microsoft => net.Allows(CouchHud.Core.Net.NetService.MicrosoftStore),
+            StoreMatches.Gog => net.Allows(CouchHud.Core.Net.NetService.Gog),
+            _ => false
+        };
         // Switched off areas (FeatureAreas): the game stores are not read with Gaming off, unless parental controls need them to see a game
         // started outside CouchHud (the limits never get looser) or an entry of the store was marked as an app; artwork is fetched only
         // for what is shown.

@@ -34,7 +34,25 @@ public sealed record StoreInfo(
 
     /// <summary>The age fields were read (entries cached by older versions lack them and are fetched again).</summary>
     public bool RatingKnown { get; init; }
+
+    /// <summary>
+    /// What other sources say about the age (<see cref="GameInfoService"/>); <see cref="Ratings"/>, <see cref="RequiredAge"/> and
+    /// <see cref="SteamRequiredAge"/> stay Steam's (for a source the user picked, that source's: it is the base then).
+    /// </summary>
+    public IReadOnlyList<ExtraRating> ExtraRatings { get; init; } = [];
+
+    /// <summary>Where <see cref="Description"/> comes from: "steam", "ms", "gog" or "wikipedia"; null for the user's own text.</summary>
+    public string? DescriptionSource { get; init; }
+
+    /// <summary>The Wikipedia article of the description (it must be named, CC BY-SA); null for every other source.</summary>
+    public string? DescriptionUrl { get; init; }
 }
+
+/// <summary>
+/// One other source's ratings by system (-1 unreadable). <paramref name="MayEstablish"/>: they may make a rating known that Steam says
+/// nothing about (only the Microsoft Store for an Xbox package).
+/// </summary>
+public sealed record ExtraRating(string Source, IReadOnlyDictionary<string, int> Ratings, bool MayEstablish);
 
 /// <summary>
 /// Description, developer, release date and genres from the Steam store, in
@@ -138,6 +156,29 @@ public sealed partial class StoreInfoService
             return false; // a write is in progress
         }
     }
+
+    /// <summary>
+    /// The store answered for the lookup as it is now, and in no language with a hit. Not the same as <see cref="Cached"/> returning
+    /// null, which also means "not asked yet", "not reached" and "a write is in progress".
+    /// </summary>
+    internal bool NotFound(LibraryItem item)
+    {
+        try
+        {
+            var lookup = Lookup(item);
+            var answers = new List<CacheEntry>();
+            foreach (var language in new[] { "de", "en" })
+                if (_cache.TryGetValue(KeyOf(item.Id, language), out var e) && Current(e, lookup, item)) answers.Add(e);
+            return answers.Count > 0 && answers.All(a => a.Info is null);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The app id a lookup stands for as far as it is known without asking (the pick, or what the name was matched to).</summary>
+    internal string? KnownAppId(StoreLookup lookup) => lookup.AppId ?? (lookup.Name is { } name ? _ids.Peek(name).AppId : null);
 
     public async Task<StoreInfo?> GetAsync(LibraryItem item, CancellationToken ct = default)
     {

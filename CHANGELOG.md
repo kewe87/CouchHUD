@@ -2,6 +2,100 @@
 
 Ein Abschnitt je Version, gegliedert nach Bereichen, erst Deutsch, dann Englisch. / One section per version, starting with a short summary (Kurz / Summary), then grouped by area, German first, then English.
 
+## 0.7.5 (2026-12-24)
+
+### Kurz / Summary
+
+- **Mehr Spielinfos:** Beschreibungen, Entwickler und Genres kommen jetzt auch aus dem Microsoft Store, von GOG und aus Wikipedia/Wikidata; Xbox- und GOG-Spiele bekommen Cover und Banner aus ihrem Store.
+- **Neue Verbindungen:** Die drei neuen Quellen sind nach dem Update eingeschaltet und lassen sich unter Einstellungen › Datenschutz einzeln abschalten.
+- **Altersfreigaben:** Die neuen Quellen können eine bekannte Freigabe nur verschärfen; bei Xbox-Spielen kann der Microsoft Store eine unbekannte bekannt machen.
+- **Gesperrte Couch:** Läuft die Entsperrung beim Ändern oder Entfernen eines Eintrags ab, kommt die Code-Eingabe statt nur einer Fehlermeldung.
+- **Plugins:** Ein ohne Neustart neu installiertes Plugin führt keinen alten Code mehr aus; Pakete für ein neueres SDK werden abgelehnt.
+- **Korrekturen:** Hängende Steam-Sitzungen lassen sich verwerfen, und sehr lange Namen sprengen Kacheln und Detailseite nicht mehr.
+
+---
+
+- **More game info:** descriptions, developers and genres now also come from the Microsoft Store, GOG and Wikipedia/Wikidata; Xbox and GOG games get their cover and banner from their store.
+- **New connections:** the three new sources are switched on after the update and can each be switched off under Settings › Privacy.
+- **Age ratings:** the new sources can only make a known rating stricter; for Xbox games the Microsoft Store can make an unknown one known.
+- **Locked couch:** if the unlock runs out while you change or remove an entry, the code entry opens instead of just an error.
+- **Plugins:** a plugin installed again without a restart no longer runs old code; packages built for a newer SDK are refused.
+- **Fixes:** stuck Steam sessions can be given up, and very long names no longer break tiles and the detail page.
+
+### Deutsch
+
+**Spielinfos**
+- Neben Steam liefern der Microsoft Store (Xbox-Spiele), GOG (GOG-Spiele) und Wikipedia/Wikidata Beschreibungen, Entwickler, Genres und Altersfreigaben (Wikipedia: keine Freigaben).
+- Xbox- und GOG-Spiele bekommen Cover und Banner aus ihrem Store. Bei Xbox-Spielen stehen sie (ebenso wie die eines unter „Artwork suchen“ gewählten Spiels) vor Kachel und Startbild des Pakets, die als Ersatz bleiben. Bildschirmschoner und Hintergrundfarbe nehmen das erste Bild, das lädt. Wird ein Store eingeschaltet, sucht CouchHUD die fehlenden Bilder.
+- Unter *Bearbeiten › Store-Eintrag* wählst du erst die Quelle (Steam, Microsoft Store oder GOG; abgeschaltete stehen nicht zur Wahl) und dann den Treffer.
+- Die Detailseite nennt, woher die Beschreibung kommt: Wikipedia mit Lizenz und Artikel, Microsoft Store und GOG mit Namen; Steam und eigene Texte ohne Zeile.
+
+**Datenschutz (neue Verbindungen)**
+- Neu unter *Einstellungen › Datenschutz*: je ein Schalter für Microsoft Store, GOG und Wikipedia. **Alle drei sind nach dem Update eingeschaltet**, CouchHUD spricht also neue Dienste an (Microsoft, GOG, Wikimedia).
+- Gesendet werden Paketname oder Store-ID bzw. dein Suchtext mit Land und Sprache; an Wikimedia die Steam- oder Microsoft-ID, der Titel des Artikels und die öffentliche Projektadresse. Auch bei Steam-Spielen kann Wikipedia gefragt werden. Details stehen im Datenschutzhinweis.
+- Der Offline-Modus stoppt alle drei. Ist „Cover & Spielinfos“ aus, sind sie gesperrt; nur Microsoft Store und GOG bleiben bei aktivem Jugendschutz für die Spielinfos nutzbar.
+
+**Altersfreigaben**
+- Die neuen Quellen können eine bekannte Freigabe nur verschärfen. Eine unbekannte bekannt machen kann nur der Microsoft Store, und nur bei Xbox-Spielen, die über ihr installiertes Paket erkannt sind.
+- Eine reine Mindestangabe („mindestens ab …“) sperrt, wenn sie über der Grenze liegt, macht die Freigabe aber nicht bekannt. Sie bleibt beim Wechsel des Store-Eintrags ohne Bestätigung der Eltern erhalten und lässt sich mit dem Eltern-Code bestätigen.
+- Wird eine Freigabe bei einer Quelle milder, gilt weiter mindestens die bisherige.
+
+**Gesperrte Couch und Kindersicherung**
+- Läuft die Entsperrung ab, während das Bearbeiten-Menü oder ein Dialog offen ist, öffnet sich beim Ändern oder Entfernen eines Eintrags die Code-Eingabe, und die Änderung wird danach ausgeführt. Vorher meldete die Seite nur einen Fehlschlag.
+- Die Code-Eingaben für Plugin-Funktionen nennen die Funktion, die sie freigeben, und kein Kinderprofil mehr.
+- Bleibt der Task-Manager nach der Erholung aus einer Absturzschleife gesperrt, erscheint der Hinweis zum Aufräumen wieder.
+
+**Spiele und Oberfläche**
+- Eine Steam-Sitzung, zu der nie ein Prozess erschien, lässt sich mit „Beenden“ verwerfen; CouchHUD sagt dann, dass nur der Eintrag entfernt wurde. Nicht, solange die Kindersicherung durchgesetzt wird.
+- Sehr lange Namen enden auf den Apps-Kacheln nach zwei Zeilen mit Auslassungszeichen, die Apps-Überschrift bleibt einzeilig und der Titel der Detailseite höchstens dreizeilig.
+
+**Plugins**
+- Ein ohne Neustart neu installiertes Plugin führt nie mehr den alten, noch geladenen Code aus. Geht der Start nicht sofort, steht es als „startet nach dem Neustart“ in der Liste.
+- Ein Plugin-Paket, das für ein neueres SDK gebaut ist als das laufende, wird vor dem Entpacken abgelehnt. Bereits installierte Plugins bleiben, wie sie sind.
+- Für Plugin-Entwickler: Plugins dürfen keine Einträge mehr als Xbox- oder GOG-Spiele ausgeben.
+- Für Plugin-Entwickler: Das Signier-Skript lehnt eine Erklärung ab, deren `minCouchHud` niedriger ist als das SDK, auf das die DLLs verweisen.
+
+**Installer und Haftungsausschluss**
+- Die Infotexte im Installer zeigen Umlaute und Sonderzeichen wieder richtig.
+- Der deutsche Hinweis zur Gewährleistung sagt wieder, dass CouchHUD kostenlos bereitgestellt wird.
+
+### English
+
+**Game info**
+- Besides Steam, the Microsoft Store (Xbox games), GOG (GOG games) and Wikipedia/Wikidata provide descriptions, developers, genres and age ratings (Wikipedia: no ratings).
+- Xbox and GOG games get their cover and banner from their store. For Xbox games these (like those of a game chosen under "Find artwork") come before the package's tile and splash screen, which stay as the fallback. Screensaver and background color take the first picture that loads. Switching a store on makes CouchHUD look for the missing pictures.
+- Under *Edit › Store entry* you pick the source first (Steam, Microsoft Store or GOG; switched-off ones are not offered) and then the hit.
+- The detail page names where the description comes from: Wikipedia with license and article, Microsoft Store and GOG by name; no line for Steam and your own texts.
+
+**Privacy (new connections)**
+- New under *Settings › Privacy*: one switch each for the Microsoft Store, GOG and Wikipedia. **All three are on after the update**, so CouchHUD contacts new services (Microsoft, GOG, Wikimedia).
+- Sent are the package name or store id, or your search text, with country and language; to Wikimedia the Steam or Microsoft id, the article title and the public project address. Wikipedia can be asked for Steam games too. Details are in the privacy notice.
+- Offline mode stops all three. With "Covers & game info" off they are locked; only the Microsoft Store and GOG stay usable for game info while parental controls are active.
+
+**Age ratings**
+- The new sources can only make a known rating stricter. Only the Microsoft Store can make an unknown one known, and only for Xbox games recognized by their installed package.
+- A mere minimum age ("at least …") blocks when it is above the limit but does not make the rating known. It is kept when the store entry changes without the parents' confirmation and can be confirmed with the parents' code.
+- When a source's rating gets milder, at least the previous one still applies.
+
+**Locked couch and parental controls**
+- If the unlock runs out while the edit menu or a dialog is open, changing or removing an entry opens the code entry and then makes the change. Before, the page only said it had failed.
+- The code prompts of plugin functions name the function they release and no longer mention a child profile.
+- When the Task Manager stays blocked after the recovery from a crash loop, the hint to clean up appears again.
+
+**Games and interface**
+- A Steam session that never showed a process can be given up with "Quit"; CouchHUD then says that only the entry was dropped. Not while parental controls are enforced.
+- Very long names end in an ellipsis after two lines on the Apps tiles, the Apps heading stays on one line and the detail page title within three lines.
+
+**Plugins**
+- A plugin installed again without a restart never runs the old code still in memory. If it cannot start at once, it is listed as starting after the restart.
+- A plugin package built for a newer SDK than the running one is refused before anything is unpacked. Installed plugins stay as they are.
+- For plugin developers: plugins may no longer hand out entries as Xbox or GOG games.
+- For plugin developers: the signing script refuses a statement whose `minCouchHud` is lower than the SDK the DLLs reference.
+
+**Installer and disclaimer**
+- The installer's info texts show umlauts and special characters correctly again.
+- The German warranty notice says again that CouchHUD is provided free of charge.
+
 ## 0.7.4 (2026-11-29)
 
 ### Kurz / Summary

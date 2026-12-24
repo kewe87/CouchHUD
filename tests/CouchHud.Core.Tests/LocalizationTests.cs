@@ -82,6 +82,20 @@ public partial class LocalizationTests
     }
 
     [Fact]
+    public void The_code_prompt_of_a_plugin_function_names_no_kind_of_profile()
+    {
+        // The parents' code is asked for on every restricted couch, not only in a child profile.
+        foreach (var language in new[] { "de", "en" })
+        {
+            var text = Strings.GetIn(language, "plugin.fn.needCode", "Plugin", "Function");
+
+            Assert.DoesNotContain("Kinderprofil", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("child profile", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(language == "de" ? "Eltern-Code" : "parent code", text);
+        }
+    }
+
+    [Fact]
     public void Plural_picks_one_or_other()
     {
         Assert.Equal("1 Minute", Strings.PluralIn("de", "parental.minutes", 1));

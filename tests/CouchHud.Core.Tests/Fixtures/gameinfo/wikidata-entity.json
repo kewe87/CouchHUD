@@ -1,0 +1,9 @@
+{"entities":{"Q59756366":{"id":"Q59756366","labels":{"de":{"language":"de","value":"Hades"}},"claims":{
+"P178":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q7643396"}}}}],
+"P123":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q7643396"}}}}],
+"P577":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"time":"+2018-12-06T00:00:00Z","precision":11}}}},
+{"rank":"preferred","mainsnak":{"snaktype":"value","datavalue":{"value":{"time":"+2020-09-17T00:00:00Z","precision":11}}}}],
+"P136":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q1422746"}}}},
+{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q105098453"}}}},
+{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q1143132"}}}}]},
+"sitelinks":{"dewiki":{"title":"Hades (Computerspiel)"},"enwiki":{"title":"Hades (video game)"}}}},"success":1}

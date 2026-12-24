@@ -162,6 +162,10 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
     private readonly HashSet<string> _unstoppedIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
 
+    // Load contexts that were told to unload and may still be in memory, per folder, with the hash of the files they were loaded from (see
+    // PluginLifecycleRules.OldCodeWouldRun).
+    private readonly Dictionary<string, List<(string Hash, WeakReference Context)>> _lingering = new(StringComparer.OrdinalIgnoreCase);
+
     public PluginEvents Events { get; } = new();
 
     /// <summary>Hashes of installed plugins; a user plugin that is not (or no longer) in it waits for approval. Null: no check (tests, tools).</summary>
@@ -742,14 +746,17 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
                 }
                 var dll = FindEntryAssembly(dir) ?? throw new InvalidOperationException(Strings.Get("plugin.dllMissing", folder));
                 if (!held.Contains(dll)) throw new InvalidOperationException(Strings.Get("plugin.dllMissing", folder));
+                // Judged on the hash of the held files: exactly the ones that would be loaded.
+                if (OldCodeWouldRun(folder, held.Hash)) throw new RestartRequiredException();
                 var running = LoadAssembly(dll, name, new PluginGrant(folder, origin, granted, manifest?.Sdk ?? 1, DeclaredServices(folder, origin, manifest, entry)), entry?.PluginId, held, loadedId => info with { Id = loadedId, Loaded = true }, attempt);
                 lock (_gate) _running[folder] = running;
                 keep = true;
             }
             catch (RestartRequiredException)
             {
-                // The same plugin id still runs from an earlier start that could not be stopped for sure: it starts with the next start.
-                Console.Error.WriteLine($"[plugins] {folder}: the plugin id is still in use by a run that could not be stopped, starts after the restart");
+                // An earlier run is in the way (the same plugin id could not be stopped for sure, or the code of other files of this folder is still
+                // in memory): it starts with the next start.
+                Console.Error.WriteLine($"[plugins] {folder}: an earlier run is still in memory, starts after the restart");
                 Add(_infos, info with { NeedsRestartToStart = true });
                 keep = attempt.KeepFiles;
             }
@@ -1047,6 +1054,8 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
             if (PluginLifecycleRules.FullyStopped(stop))
             {
                 context.Unload();
+                // A start that hung leaves a thread in the plugin's code: the context then outlives the unload.
+                Linger(grant.Folder, held.Hash, new WeakReference(context, trackResurrection: true));
             }
             else
             {
@@ -1063,7 +1072,7 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
     }
 
     /// <summary>How long a plugin may take to start (its <see cref="IPlugin.Initialize"/>); a longer one counts as failed and is cut off.</summary>
-    public TimeSpan InitializeTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan InitializeTimeout { get; internal set; } = TimeSpan.FromSeconds(30);
 
     private void InitializeWithTimeout(IPlugin plugin, IPluginContext context, string id)
     {
@@ -1150,8 +1159,9 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
     /// <summary>
     /// Starts the plugin of a user folder now (a package that was just installed, a folder the user approved, a plugin that was switched on, a
     /// withdrawn one the parents accepted). The folder is judged by the same code as at the start. Returns the info lines of the folder as they
-    /// are listed afterwards. Does nothing when it runs already. A folder whose earlier run in this process could not be stopped for sure is
-    /// listed as starting with the next start instead (<see cref="PluginInfo.NeedsRestartToStart"/>).
+    /// are listed afterwards. Does nothing when it runs already. A folder whose earlier run in this process could not be stopped for sure, or
+    /// whose files differ from those of code that is still in memory, is listed as starting with the next start instead
+    /// (<see cref="PluginInfo.NeedsRestartToStart"/>).
     /// </summary>
     public async Task<IReadOnlyList<PluginInfo>> LoadNowAsync(string folder)
     {
@@ -1161,6 +1171,8 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
         await _lifecycle.WaitAsync().ConfigureAwait(false);
         try
         {
+            // Another chance for the runtime to let go of an earlier run's code before the folder is judged.
+            foreach (var context in Lingering(folder)) await ReleaseAsync(context).ConfigureAwait(false);
             return await Task.Run(() =>
             {
                 bool already;
@@ -1198,7 +1210,8 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
     /// (<see cref="IDisposable"/> / <see cref="IAsyncDisposable"/>) and given <see cref="StopTimeout"/>. A plugin that hangs or throws while
     /// stopping is not waited for: the caller gets the answer after the timeout at the latest, CouchHUD is never blocked. After a clean stop the
     /// load context is released and the files are let go; after any other answer they stay held (the code may still be running) and the folder
-    /// may not be started again before the next start.
+    /// may not be started again before the next start. A released context that the runtime does not give back is remembered: until it is gone, only
+    /// the same files of this folder start again.
     /// </summary>
     public async Task<StopResult> StopAsync(string folder)
     {
@@ -1229,7 +1242,10 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
             {
                 // This method must not keep the plugin alive while it waits for the runtime to let go of it: the reference is dropped inside.
                 var ids = running.Ids.ToList();
-                collected = await ReleaseAsync(UnloadAndForget(ref running)).ConfigureAwait(false);
+                var hash = running.Files?.Hash ?? "";
+                var context = UnloadAndForget(ref running);
+                collected = await ReleaseAsync(context).ConfigureAwait(false);
+                if (!collected) Linger(folder, hash, context);
                 lock (_gate)
                 {
                     _unstopped.Remove(folder);
@@ -1259,6 +1275,26 @@ public sealed partial class PluginManager(IReadOnlyList<(string Dir, bool UserIn
             _lifecycle.Release();
             TabsChanged?.Invoke();
         }
+    }
+
+    private void Linger(string folder, string hash, WeakReference context)
+    {
+        lock (_gate)
+        {
+            if (!_lingering.TryGetValue(folder, out var list)) _lingering[folder] = list = [];
+            list.RemoveAll(e => !e.Context.IsAlive);
+            list.Add((hash, context));
+        }
+    }
+
+    private List<WeakReference> Lingering(string folder)
+    {
+        lock (_gate) return _lingering.TryGetValue(folder, out var list) ? list.Select(e => e.Context).ToList() : [];
+    }
+
+    private bool OldCodeWouldRun(string folder, string hashNow)
+    {
+        lock (_gate) return _lingering.TryGetValue(folder, out var list) && list.Any(e => PluginLifecycleRules.OldCodeWouldRun(e.Hash, hashNow, e.Context.IsAlive));
     }
 
     private async Task<PluginStop> StopInstancesAsync(IReadOnlyList<IPlugin> instances)
@@ -2101,14 +2137,20 @@ internal sealed class PausableProvider(ILibraryProvider inner, Func<bool> paused
     public Task<IReadOnlyList<LibraryItem>> GetItemsAsync(CancellationToken cancellationToken) =>
         paused() ? Task.FromResult<IReadOnlyList<LibraryItem>>([]) : Stamp(inner.GetItemsAsync(cancellationToken));
 
-    /// <summary>Id prefixes of the core's entries (and of the limit keys): a plugin's entry never carries one.</summary>
-    private static readonly string[] CorePrefixes = ["plugin:", "steam:", "dir:"];
+    /// <summary>
+    /// Id prefixes of the core's entries (and of the limit keys): a plugin's entry never carries one. "xbox:" and "gog:" (and those sources)
+    /// are what a store is asked by for game info and the age rating.
+    /// </summary>
+    private static readonly string[] CorePrefixes = ["plugin:", "steam:", "dir:", "xbox:", "gog:"];
+
+    private static readonly string[] CoreSources = ["xbox", "gog"];
 
     private async Task<IReadOnlyList<LibraryItem>> Stamp(Task<IReadOnlyList<LibraryItem>> items)
     {
         var all = await items.ConfigureAwait(false);
-        var kept = all.Where(i => i.Id is not null && !CorePrefixes.Any(p => i.Id.StartsWith(p, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (kept.Count < all.Count) Console.Error.WriteLine($"[plugins] {pluginId}: {all.Count - kept.Count} entr{(all.Count - kept.Count == 1 ? "y" : "ies")} with an id of the core's kind skipped");
+        var kept = all.Where(i => i.Id is not null && !CorePrefixes.Any(p => i.Id.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+            && !CoreSources.Contains(i.Source, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (kept.Count < all.Count) Console.Error.WriteLine($"[plugins] {pluginId}: {all.Count - kept.Count} entr{(all.Count - kept.Count == 1 ? "y" : "ies")} with an id or source of the core's kind skipped");
         return kept.Select(i => i.LimitGroup is null ? i : i with { LimitGroup = LimitGroupOf(pluginId, i.LimitGroup) }).ToList();
     }
 

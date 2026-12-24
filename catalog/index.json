@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "serial": 7,
+  "serial": 8,
   "name": "CouchHUD Katalog",
   "entries": [
     {
@@ -86,7 +86,7 @@
       "type": "plugin",
       "category": "other",
       "version": "1.0.1",
-      "minCouchHud": "0.6.0",
+      "minCouchHud": "0.7.0",
       "author": "kewe87",
       "description": {
         "de": "Schaltet das VPN vom Sofa aus: Status sehen, verbinden, trennen und ein Land wählen (NordVPN), mit Einträgen im Guide-Menü",
@@ -111,8 +111,8 @@
       "download": "https://github.com/kewe87/CouchHUD-Catalog/releases/download/vpn-1.0.1/CouchHud.Plugin.Vpn-1.0.1.zip",
       "sdk": 3,
       "sha256": "be44443b72bb61eadded761d3d65b645bfb76bf1aa46fa4398e4943ddf3150b9",
-      "statement": "eyJpZCI6InZwbiIsImZvbGRlciI6IkNvdWNoSHVkLlBsdWdpbi5WcG4iLCJ2ZXJzaW9uIjoiMS4wLjEiLCJzaGEyNTYiOiJiZTQ0NDQzYjcyYmI2MWVhZGRlZDc2MWQzZDY1YjY0NWJmYjc2YmYxYWE0NmZhNDM5OGU0OTQzZGRmMzE1MGI5Iiwic2RrIjozLCJtaW5Db3VjaEh1ZCI6IjAuNi4wIiwiY2FwYWJpbGl0aWVzIjpbInBhZ2VzIiwicXVpY2tBY3Rpb25zIiwicHJvY2VzcyIsInJlZ2lzdHJ5IiwibmF0aXZlIl0sInB1Ymxpc2hlcktleSI6IjI0N2JiYTYyODQ5ZGRmZWFiODc0OWEzODQ4ODc5MTgwN2JmZmEzM2M3MjM0N2VhMjA5MzE4NzBkYmJiNzcwOWYiLCJsaWNlbnNlIjoiR1BMLTMuMC1vbmx5IiwiYXV0aG9yIjoia2V3ZTg3IiwibmFtZSI6IlZQTiIsInN1bW1hcnkiOiJTd2l0Y2ggdGhlIFZQTiBmcm9tIHRoZSBjb3VjaDogc2VlIHRoZSBzdGF0dXMsIGNvbm5lY3QsIGRpc2Nvbm5lY3QgYW5kIGNob29zZSBhIGNvdW50cnkgKE5vcmRWUE4pLCB3aXRoIGd1aWRlIG1lbnUgZW50cmllcyIsImljb24iOnsic2hhMjU2IjoiYjQ1ZmM1N2IxMjIzMWY3ZjlhOTk4ZjE4N2Y1YTkyNjNjNmE1NjdjMDUzZjY4NTFkMDJlNjJlNDVkOTdkYTU0YSIsImJ5dGVzIjo0MTU0MH0sInNpemUiOjc1MDI0fQ==",
-      "signature": "4fRg9bKGnxciP0DUCdsv81VNnRnr14yRCDKTbR/zZOYHkaPHJRYp4Z6RN5C6dGGWAPLIao2REAhqx5rsD0XbjA=="
+      "statement": "eyJpZCI6InZwbiIsImZvbGRlciI6IkNvdWNoSHVkLlBsdWdpbi5WcG4iLCJ2ZXJzaW9uIjoiMS4wLjEiLCJzaGEyNTYiOiJiZTQ0NDQzYjcyYmI2MWVhZGRlZDc2MWQzZDY1YjY0NWJmYjc2YmYxYWE0NmZhNDM5OGU0OTQzZGRmMzE1MGI5Iiwic2RrIjozLCJtaW5Db3VjaEh1ZCI6IjAuNy4wIiwiY2FwYWJpbGl0aWVzIjpbInBhZ2VzIiwicXVpY2tBY3Rpb25zIiwicHJvY2VzcyIsInJlZ2lzdHJ5IiwibmF0aXZlIl0sInB1Ymxpc2hlcktleSI6IjI0N2JiYTYyODQ5ZGRmZWFiODc0OWEzODQ4ODc5MTgwN2JmZmEzM2M3MjM0N2VhMjA5MzE4NzBkYmJiNzcwOWYiLCJsaWNlbnNlIjoiR1BMLTMuMC1vbmx5IiwiYXV0aG9yIjoia2V3ZTg3IiwibmFtZSI6IlZQTiIsInN1bW1hcnkiOiJTd2l0Y2ggdGhlIFZQTiBmcm9tIHRoZSBjb3VjaDogc2VlIHRoZSBzdGF0dXMsIGNvbm5lY3QsIGRpc2Nvbm5lY3QgYW5kIGNob29zZSBhIGNvdW50cnkgKE5vcmRWUE4pLCB3aXRoIGd1aWRlIG1lbnUgZW50cmllcyIsImljb24iOnsic2hhMjU2IjoiYjQ1ZmM1N2IxMjIzMWY3ZjlhOTk4ZjE4N2Y1YTkyNjNjNmE1NjdjMDUzZjY4NTFkMDJlNjJlNDVkOTdkYTU0YSIsImJ5dGVzIjo0MTU0MH0sInNpemUiOjc1MDI0fQ==",
+      "signature": "YZ8ZimmQ+PutKqAMIffJ3QpHggFAffZn8OPeQL2Dkgb8rs7T7bUWv0qjqKF4YzxRr+SdLuu/EvEEP0pApaUyAA=="
     },
     {
       "id": "weather",

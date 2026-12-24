@@ -1,7 +1,7 @@
 // de texts: legal.
 export default {
   'legal.disclaimer.warrantyTitle': 'Ohne Gewährleistung',
-  'legal.disclaimer.warrantyText': 'CouchHUD ist kostenlose Software unter der PolyForm Noncommercial License 1.0.0 (nicht kommerziell) und wird und ohne jede Gewährleistung bereitgestellt, soweit gesetzlich zulässig. Die Nutzung erfolgt auf eigenes Risiko.',
+  'legal.disclaimer.warrantyText': 'CouchHUD ist kostenlose Software unter der PolyForm Noncommercial License 1.0.0 (nicht kommerziell) und wird kostenlos und ohne jede Gewährleistung bereitgestellt, soweit gesetzlich zulässig. Die Nutzung erfolgt auf eigenes Risiko.',
   'legal.disclaimer.windowsTitle': 'Eingriffe in Windows',
   'legal.disclaimer.windowsText': 'Im App-Modus ist CouchHUD eine normale App. Im Shell-Modus kann es sich als Windows-Shell eintragen, eine Couch-Sperre mit Wächter einrichten, den Task-Manager im Couch-Modus sperren, die automatische Anmeldung vorbereiten, Dienste pausieren und Autostart-Programme übernehmen. Jeder Eingriff steht mit Rückweg unter Einstellungen › HUD › „Was CouchHUD an Windows ändert“. Notfall: Strg + Umschalt oder LB + RB + View beim Start etwa 1,5 Sekunden halten.',
   'legal.disclaimer.autologonTitle': 'Automatische Anmeldung und Sperre',
@@ -19,7 +19,7 @@ export default {
   'legal.privacy.storedTitle': 'Lokal gespeichert',
   'legal.privacy.storedText': 'Einstellungen, Spielzeiten, Lesezeichen und Caches in %APPDATA%\\CouchHud; Protokolle, Oberflächen- und Browser-Profil in %LOCALAPPDATA%\\CouchHud. API-Keys sind mit Windows DPAPI verschlüsselt, der Sperr-Code nur als Hash gespeichert. Dein Windows-Passwort sieht CouchHUD nie.',
   'legal.privacy.connectionsTitle': 'Verbindungen',
-  'legal.privacy.connectionsText': 'Steam Store/CDN (App-IDs und Spielenamen für Infos und Artwork, gedrosselt und nur einmal je Bild, gespeichert auf dem PC), SteamGridDB (nur mit Key), Open-Meteo (nur mit Wetter-Ort), RSS-Feeds, Home Assistant (dein Server), Windows Update/winget, Websites, die du im Browser öffnest (Suche über DuckDuckGo).',
+  'legal.privacy.connectionsText': 'Steam Store/CDN (App-IDs und Spielenamen für Infos und Artwork, gedrosselt und nur einmal je Bild, gespeichert auf dem PC), SteamGridDB (nur mit Key), Microsoft Store und GOG (Paketname, Store-ID oder dein Suchtext für Spielinfos und Altersfreigaben), Wikidata und Wikipedia (Steam- oder Microsoft-ID und Artikeltitel; im User-Agent steht die öffentliche Projektadresse), Open-Meteo (nur mit Wetter-Ort), RSS-Feeds, Home Assistant (dein Server), Windows Update/winget, Websites, die du im Browser öffnest (Suche über DuckDuckGo).',
   'legal.privacy.assistantTitle': 'KI-Assistent',
   'legal.privacy.assistantText': 'Nur mit eigenem Key: Deine Fragen und die Infos, die der Assistent dafür liest (z.B. Spielnamen, Einstellungen), gehen an Anthropic bzw. OpenAI. Dort gelten deren Datenschutzbestimmungen.',
   'legal.privacy.homeNetworkTitle': 'Heimnetz',

@@ -15,7 +15,7 @@ import { admitInputSwitch, pairOutcome } from '../ui/core/tv-rules.js';
 import { CONTINUE_LIMIT, admitSaveChange, continueFacts, continuePlaying, continueDays, emptyHint, homeShelf, shelfHeading } from '../ui/core/continue-rules.js';
 import { downloadActions, itemSize, pendingDownloads, updateSummary, validSize } from '../ui/core/update-rules.js';
 import { TARGET_EXTENSIONS, isScript, launchRows, scriptArgsProblem, targetLabel } from '../ui/core/launch-rules.js';
-import { INFO_FIELDS, STORE_RETRY_MS, ageBadge, ageRating, badgeText, descriptionState, fieldText, infoProblem, loadTickets, queryOk, splitList, storeRetryDelay, storeRows } from '../ui/core/item-info-rules.js';
+import { INFO_FIELDS, STORE_RETRY_MS, ageBadge, ageRating, badgeText, descriptionCredit, descriptionState,fieldText, infoProblem, loadTickets, matchValue, pendingAges, queryOk, searchSources, splitList, storeRetryDelay, storeRows } from '../ui/core/item-info-rules.js';
 import { LOW_PERCENT, bars, batteryEntries, padSteps, percentSteps, systemBadge, validPercent } from '../ui/core/battery-rules.js';
 import {
   TAB_EDGE_SLOP, TAB_MIN_RANGE, TAB_MIN_REM, fitWidths, flatten, marqueeOffset, minTabWidth, needsMarquee, overflowHints, parseColor, readableColor, rgbaText, tabWindow
@@ -40,7 +40,7 @@ import * as ptabs from '../ui/core/plugin-tabs.js';
 import deCore from '../ui/i18n/de/core.js';
 import enCore from '../ui/i18n/en/core.js';
 import { AREAS, AREA_DESC_KEYS, AREA_NAME_KEYS, LAUNCH_AREAS, SETTING_AREAS, areaOfSetting, areaOn, enabledAreas, setAreas, shownRows, shownSteps, shownTabs, toggleArea, validChoice } from '../ui/core/areas.js';
-import { NET_KEYS, privacyAfter, privacyDisabled, privacyDisabledReason, privacyShown, updateChoices } from '../ui/core/net-rules.js';
+import { NET_KEYS, STORE_SWITCHES, privacyAfter, privacyDisabled, privacyDisabledReason, privacyShown, updateChoices } from '../ui/core/net-rules.js';
 import { PAD_GLYPH_SETTINGS, glyphFor, glyphKind, isPlayStationLabel, kindFromGamepadId, kindFromPresses, MIRROR_WINDOW_MS } from '../ui/core/pad-glyphs.js';
 import * as cr from '../ui/core/companion-rules.js';
 import { HISTORY_OFF_ACTION, HOLD_LIMIT, RECENT_LIMIT, cleanRecent, closeCountdown, dialogKind, fileSize, forgetRecent, forgetSite, historyOffNeedsParent, holding, host, initial, reconcileFocus, recentNote, rememberable, rememberSite, recentWithin, shortHost, siteAddress, siteHost, visibleRecent } from '../ui/core/browser-logic.js';
@@ -668,6 +668,38 @@ assert.equal(shouldShowCodeKeys(3), false);
   assert.deepEqual(storeRows({ mode: 'auto', ageFloor: null }), { search: true, none: true, auto: false, confirm: false });
   assert.deepEqual(storeRows({ mode: 'manual', ageFloor: 18 }, { parental: true }), { search: true, none: true, auto: true, confirm: true });
   assert.deepEqual(storeRows({ mode: 'none', ageFloor: 18 }), { search: true, none: false, auto: true, confirm: false });
+  // A kept lower bound alone can be confirmed away as well.
+  assert.equal(storeRows({ mode: 'auto', ageFloor: null, ageAtLeast: 16 }, { parental: true }).confirm, true);
+  assert.equal(pendingAges({ ageFloor: null, ageAtLeast: null }), null);
+  assert.deepEqual(pendingAges({ ageFloor: 12, ageAtLeast: 16 }), { floor: 12, atLeast: 16, strictest: 16 });
+  // A bound at or below the floor says nothing more.
+  assert.deepEqual(pendingAges({ ageFloor: 16, ageAtLeast: 16 }), { floor: 16, atLeast: null, strictest: 16 });
+  assert.deepEqual(pendingAges({ ageFloor: null, ageAtLeast: 6 }), { floor: null, atLeast: 6, strictest: 6 });
+  // What the host takes for a hit or a picked entry of each store; confirming an "ms:"/"gog:" pick must not turn into a Steam id.
+  assert.equal(matchValue({ source: 'steam', appId: '1145360' }), '1145360');
+  assert.equal(matchValue({ appId: '1145360' }), '1145360');
+  assert.equal(matchValue({ source: 'ms', appId: '9PP5G1F0C2B6' }), 'ms:9PP5G1F0C2B6');
+  assert.equal(matchValue({ source: 'gog', appId: '1207658924' }), 'gog:1207658924');
+  // The stores offered before a search follow the privacy switches.
+  const open = { offline: false, onlineArtwork: true, netMicrosoftStore: true, netGog: true };
+  assert.deepEqual(searchSources(open), ['steam', 'ms', 'gog']);
+  assert.deepEqual(searchSources({ ...open, netGog: false }), ['steam', 'ms']);
+  assert.deepEqual(searchSources({ ...open, netMicrosoftStore: false, netGog: false }), ['steam']);
+  assert.deepEqual(searchSources({ ...open, onlineArtwork: false }), ['steam']);
+  assert.deepEqual(searchSources({ ...open, onlineArtwork: false }, true), ['steam', 'ms', 'gog']);
+  assert.deepEqual(searchSources({ ...open, offline: true }, true), ['steam']);
+  // The line under a description: stores by name, Wikipedia with its article, Steam and own texts nothing.
+  const article = 'https://de.wikipedia.org/wiki/Hades';
+  assert.deepEqual(descriptionCredit({ descriptionSource: 'ms' }), { store: 'Microsoft Store', url: null, address: null });
+  assert.deepEqual(descriptionCredit({ descriptionSource: 'gog' }), { store: 'GOG', url: null, address: null });
+  assert.deepEqual(descriptionCredit({ descriptionSource: 'wikipedia', descriptionUrl: article }), { store: null, url: article, address: null });
+  assert.deepEqual(descriptionCredit({ descriptionSource: 'wikipedia', descriptionUrl: article }, { browser: false }), { store: null, url: null, address: article });
+  for (const url of ['http://de.wikipedia.org/wiki/Hades', 'https://de.wikipedia.org.example.net/x', 'https://example.net/https://de.wikipedia.org/', 'javascript:alert(1)', null]) {
+    assert.deepEqual(descriptionCredit({ descriptionSource: 'wikipedia', descriptionUrl: url }), { store: null, url: null, address: null }, String(url));
+  }
+  assert.equal(descriptionCredit({ descriptionSource: 'steam' }), null);
+  assert.equal(descriptionCredit({ descriptionSource: null }), null);
+  assert.equal(descriptionCredit(null), null);
 }
 
 // The console setup changes nothing on the host's stand-in of broken settings or without its hold; the refusal is seen, not swallowed.
@@ -1303,11 +1335,11 @@ for (const a of AREAS) assert.ok(AREA_NAME_KEYS[a] && AREA_DESC_KEYS[a], a);
     }
     // Wiring that cannot be run in Node (DOM modules): the pages use exactly these helpers, and nothing bypasses them.
     const pageSrc = readFileSync(new URL('../ui/views/plugin-page.js', import.meta.url), 'utf8');
-    assert.ok(/const pressCall = \(call\) => withUnlock\(\(\) => withParentGrant\(call\), \(\) => ensureUnlocked\(t\('plugins\.codeReason'\)\)\)/.test(pageSrc), 'plugin page: pressCall wiring');
+    assert.ok(/const pressCall = \(call\) => withUnlock\(\(\) => withParentGrant\(call\), \(\) => ensureUnlocked\(t\('plugin\.fn\.unlockReason'\)\)\)/.test(pageSrc), 'plugin page: pressCall wiring');
     assert.equal((pageSrc.match(/pressCall\(\(\) => api\./g) ?? []).length, 5, 'plugin page: every press goes through pressCall');
     assert.ok(!/withParentGrant\(\(\) => api\./.test(pageSrc), 'plugin page: no press bypasses pressCall');
     const quickSrc = readFileSync(new URL('../ui/components/quick-menu.js', import.meta.url), 'utf8');
-    assert.ok(/withUnlock\(\(\) => withParentGrant\(\(\) => api\.runQuickAction\(a\.plugin, a\.id\)\), \(\) => ensureUnlocked\(t\('plugins\.codeReason'\)\)\)/.test(quickSrc), 'quick actions: unlock wiring');
+    assert.ok(/withUnlock\(\(\) => withParentGrant\(\(\) => api\.runQuickAction\(a\.plugin, a\.id\)\), \(\) => ensureUnlocked\(t\('plugin\.fn\.unlockReason'\)\)\)/.test(quickSrc), 'quick actions: unlock wiring');
     const gateSrc = readFileSync(new URL('../ui/views/plugins.js', import.meta.url), 'utf8');
     assert.ok(/openGate\(/.test(gateSrc.slice(gateSrc.indexOf('async function gateOpen'))) && !/toast\(gate\.refused/.test(gateSrc), 'plugins page: gateOpen uses openGate, refusal is no toast');
   }
@@ -2756,6 +2788,23 @@ assert.equal(ptabs.isPinnedTab(null), false);
   assert.deepEqual(updateChoices({ selfUpdateCheck: false, catalogUpdateCheck: true, pluginAutoUpdate: true }), { selfUpdateCheck: false, catalogUpdateCheck: true, pluginAutoUpdate: true });
   assert.deepEqual(updateChoices({ selfUpdateCheck: true, catalogUpdateCheck: false, pluginAutoUpdate: true }), { selfUpdateCheck: true, catalogUpdateCheck: false, pluginAutoUpdate: false });
   assert.deepEqual(updateChoices({}), { selfUpdateCheck: false, catalogUpdateCheck: false, pluginAutoUpdate: false });
+}
+
+// The three sources of game info: the page shows what NetPolicy allows. tests/net-source-cases.json is the shared truth table;
+// NetGateTests holds the policy against the same rows.
+{
+  const table = JSON.parse(readFileSync(new URL('../tests/net-source-cases.json', import.meta.url), 'utf8'));
+  assert.ok(table.length >= 16, 'every combination of offline, artwork, parental controls and the switches');
+  for (const { allows, parental: parentalOn, ...settings } of table) {
+    for (const key of STORE_SWITCHES) {
+      const at = `${key} ${JSON.stringify({ ...settings, parentalOn })}`;
+      assert.equal(privacyShown(settings, key, parentalOn), allows.includes(key), at);
+      // Locked exactly where no position of the switch would connect.
+      const connects = !settings.offline && (settings.onlineArtwork || (parentalOn && key !== 'netWikipedia'));
+      assert.equal(privacyDisabled(settings, key, parentalOn), !connects, at);
+      assert.equal(privacyDisabledReason(settings, key, parentalOn), settings.offline ? 'offline' : connects ? null : 'artwork', at);
+    }
+  }
 }
 
 console.log('ui logic: ok');

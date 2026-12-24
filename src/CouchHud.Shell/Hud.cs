@@ -30,7 +30,7 @@ using BluetoothRecoveryController = CouchHud.Core.Input.BluetoothRecoveryControl
 namespace CouchHud.Shell;
 
 /// <summary>Ties window, controller, library and system functions together. UI thread only.</summary>
-public sealed partial class Hud(ConfigStore config, LibraryService library, ArtworkResolver artwork, StoreInfoService storeInfo, ShellManager shell, XInputPoller pad, CouchHud.Core.Net.NetPolicy net, string dataDir, bool dev, CouchHud.Core.Plugins.PluginManager plugins) : IRemoteTarget
+public sealed partial class Hud(ConfigStore config, LibraryService library, ArtworkResolver artwork, GameInfoService storeInfo, ShellManager shell, XInputPoller pad, CouchHud.Core.Net.NetPolicy net, string dataDir, bool dev, CouchHud.Core.Plugins.PluginManager plugins) : IRemoteTarget
 {
     // The clock check of the parental controls (the one request without a switch of its own: only Offline stops it).
     private readonly HttpClient _timeHttp = CouchHud.Core.Net.NetGate.CreateClient(CouchHud.Core.Net.NetService.Time, net, TimeSpan.FromSeconds(10));
@@ -263,6 +263,7 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         });
         optional.Run("session tracking", StartSessionTracking);
         _sessions.Library = () => config.Current.ParentalEnabled ? library.Items : null;
+        _sessions.RulesEnforced = () => ParentalEnforced;
         optional.Run("parental controls", () => _ = Parental);
         StartAudio();
         optional.Run("update checks", StartUpdateChecks);
@@ -1051,14 +1052,18 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         }
     }
 
-    public async Task QuitGameAsync(bool force = false)
+    /// <summary>True: nothing was ended, only the entry of a Steam session without a process was given up (the game may still be open).</summary>
+    public async Task<bool> QuitGameAsync(bool force = false)
     {
         // The entry may be old (the process ended since the last look): look again before anything is ended.
         await Task.Run(() => _sessions.Tick(DateTimeOffset.UtcNow));
         var s = _sessions.Current ?? throw new InvalidOperationException(Strings.Get("hud.noGameRunning"));
+        // Steam's word alone, never a process: there is nothing to end, the entry is given up (not while the parental rules are enforced).
+        if (_sessions.GiveUpWithoutProcess()) return true;
         // A frozen game can't save or close its window.
         GamePause.ResumeAll();
         await Win32ProcessProbe.QuitAsync(s.StampsOrEmpty, force);
+        return false;
     }
 
     // -----------------------------------------------------------------------
@@ -1362,15 +1367,8 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
     /// The cached rating in the active system (<see cref="AgeRatings.Effective(StoreInfo, string)"/>) with the system it came from; a pending
     /// floor above it wins (then no system). Null while the match's rating is unknown.
     /// </summary>
-    private AgeRatings.Rating? CachedRating(LibraryItem item) => CachedRating(item, ActiveRatingSystem);
-
-    private AgeRatings.Rating? CachedRating(LibraryItem item, string system)
-    {
-        if (storeInfo.Cached(item) is not { RatingKnown: true } info) return null;
-        var rating = AgeRatings.Effective(info, system);
-        // The stricter of both, as before: a floor above the rating (or with none) stands alone.
-        return AgeFloor(item) is { } floor && floor > (rating?.Age ?? 0) ? new AgeRatings.Rating(floor, null) : rating;
-    }
+    private AgeRatings.Rating? CachedRating(LibraryItem item) =>
+        AgeRatings.WithFloor(storeInfo.Cached(item), ActiveRatingSystem, AgeFloor(item));
 
     /// <summary>The rating system the age limit and the badge go by now: the parents' choice, or by the Windows region.</summary>
     private string ActiveRatingSystem => AgeRatings.Resolve(config.Current.AgeRatingSystem, WindowsRegion.Current());
@@ -1380,27 +1378,29 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         AgeRatings.JudgedSystems(config.Current.AgeRatingSystem, ActiveRatingSystem, config.Current.AgeRatingSystemResolved);
 
     /// <summary>
-    /// The age the limit check gets (<see cref="AgeRatings.VerdictAge"/>): the known age in every judged system, the stricter verdict
-    /// wins, a limit above the system's top step counts as that step. Only for the check; the badge and a kept floor use the plain age.
+    /// The age the limit check gets (<see cref="AgeRatings.VerdictFor"/>): the known age in every judged system, the stricter verdict
+    /// wins, a limit above the system's top step counts as that step; a lower bound at or above the limit blocks too. Only for the check;
+    /// the badge and a kept floor use the plain age.
     /// </summary>
     private int? VerdictAge(LibraryItem item)
     {
         var p = config.Current.Profile(Parental.ProfileId).Rules;
-        var views = JudgedRatingSystems.Select(s => (s, CachedRating(item, s)?.Age ?? AgeFloor(item))).ToList();
-        return AgeRatings.VerdictAge(views, p.AgeLimit, p.BlockUnknownAge);
+        return AgeRatings.VerdictFor(storeInfo.Cached(item), JudgedRatingSystems, AgeFloor(item), KeptAgeAtLeast(item), p.AgeLimit, p.BlockUnknownAge);
     }
 
     private int? AgeFloor(LibraryItem item) => config.Current.Overrides.GetValueOrDefault(item.Id)?.StoreAgeFloor is { } f and > 0 ? f : null;
 
+    private int? KeptAgeAtLeast(LibraryItem item) => config.Current.Overrides.GetValueOrDefault(item.Id)?.StoreAgeAtLeast is { } a and > 0 ? a : null;
+
     /// <summary>After a look-up: the rating, else the pending floor (a match changed to "none" keeps the old rating until the parents confirm).</summary>
     private int? KnownAge(LibraryItem item) => CachedAge(item) ?? AgeFloor(item);
 
-    /// <summary>The age rating for the age limit; looks it up (3 s at most) when the cache has none, so no start path skips it.</summary>
+    /// <summary>The age rating for the age limit; looks it up (3 s at most) when the cache has none or Steam (or the picked store) has not answered, so no start path skips it.</summary>
     private int? AgeOf(LibraryItem item)
     {
         var p = config.Current.Profile(Parental.ProfileId).Rules;
         if (!p.Enabled || p.AgeLimit == 0 || item.Type != ItemType.Game) return null;
-        if (CachedAge(item) is not null) return VerdictAge(item);
+        if (CachedAge(item) is not null && storeInfo.HasBaseAnswer(item)) return VerdictAge(item);
         try
         {
             Task.Run(() => storeInfo.GetAsync(item)).Wait(TimeSpan.FromSeconds(3));
@@ -1858,7 +1858,7 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
     {
         var item = library.Find(id) ?? throw new KeyNotFoundException($"unknown item {id}");
         var p = config.Current.Profile(Parental.ProfileId).Rules;
-        if (p.Enabled && p.AgeLimit > 0 && item.Type == ItemType.Game && CachedAge(item) is null)
+        if (p.Enabled && p.AgeLimit > 0 && item.Type == ItemType.Game && (CachedAge(item) is null || !storeInfo.HasBaseAnswer(item)))
         {
             try
             {
@@ -2544,6 +2544,9 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         {
             id,
             description = info?.Description,
+            // Where the description comes from and, for Wikipedia, the article the page has to name (CC BY-SA).
+            descriptionSource = info?.DescriptionSource,
+            descriptionUrl = info?.DescriptionUrl,
             developers = info?.Developers ?? Array.Empty<string>(),
             publishers = info?.Publishers ?? Array.Empty<string>(),
             releaseDate = info?.ReleaseDate,
@@ -2571,12 +2574,15 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         return InfoOverrides.Merge(await storeInfo.GetAsync(item), config.Current.Overrides.GetValueOrDefault(id));
     }
 
-    /// <summary>The store's search for "choose a store entry": unlocked only (the bridge's lock list), bounded query, the polite client.</summary>
-    public async Task<IReadOnlyList<StoreCandidate>> SearchStoreAsync(string query)
+    /// <summary>
+    /// The store's search for "choose a store entry" ("steam", the default, "ms" or "gog"; anything else is refused): unlocked only (the
+    /// bridge's lock list), bounded query, the source's own polite client. A source that is switched off refuses the connection.
+    /// </summary>
+    public async Task<IReadOnlyList<StoreCandidate>> SearchStoreAsync(string query, string? source = null)
     {
         RequireUnlocked();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        return await storeInfo.SearchAsync(query, cts.Token);
+        return await storeInfo.SearchAsync(source ?? StoreMatches.Steam, query, cts.Token);
     }
 
     /// <summary>Texts and store match for the edit menu; the store's own answer may be missing when offline.</summary>
@@ -2614,7 +2620,8 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
     /// The store entry of an entry (an app id from the search, "none", or null for automatic). The match decides the age rating, so: a chosen
     /// profile, the unlock, and with parental controls on the parents' code for exactly this entry (action "storeMatch"). Confirmed by
     /// that code, the new rating counts; otherwise (parental controls off, or no code set) the stricter of the old and the new one stays
-    /// until the parents confirm. Only the HUD's own page gets here: not the phone remote, MCP, the assistant or a plugin.
+    /// until the parents confirm, and so does what the old match named at least where it knew no rating. Only the HUD's own page gets here:
+    /// not the phone remote, MCP, the assistant or a plugin.
     /// </summary>
     public async Task<ItemInfoView> SetStoreMatchAsync(string id, string? match, string? name)
     {
@@ -2631,6 +2638,7 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         }
         // The rating that counted so far (looked up if unknown, 5 s at most): the floor if the parents did not confirm.
         int? previous = null;
+        int? previousAtLeast = null;
         if (!confirmed)
         {
             try
@@ -2644,8 +2652,10 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
             }
             // The strictest of every system, not only the active one: after a region switch a harmless match frees nothing.
             previous = AgeRatings.KeptAge(storeInfo.Cached(item), KnownAge(item));
+            // Where the old match knew no rating but named an age (another source), a floor would make it known: kept as a lower bound.
+            previousAtLeast = AgeRatings.KeptAtLeast(storeInfo.Cached(item));
         }
-        library.SetStoreMatch(id, match, name, previous, confirmed);
+        library.SetStoreMatch(id, match, name, previous, confirmed, previousAtLeast);
         return await GetItemInfoAsync(id);
     }
 
@@ -2814,6 +2824,9 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
             netCatalog = c.NetCatalog,
             netSystemUpdates = c.NetSystemUpdates,
             netSaves = c.NetSaves,
+            netMicrosoftStore = c.NetMicrosoftStore,
+            netGog = c.NetGog,
+            netWikipedia = c.NetWikipedia,
             // The plugins' declared network services, one switch each (SDK 5).
             pluginServices = PluginServicesDto(),
             catalogUpdateCheck = c.CatalogUpdateCheck,
@@ -2900,6 +2913,12 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
     /// <summary>The privacy switches changed: what runs on them follows at once (artwork, plugin tabs of plugins that need the internet).</summary>
     private bool _offlineSeen;
 
+    /// <summary>The stores' picture switches as last seen: one that comes on starts the look for the missing pictures.</summary>
+    private (bool Microsoft, bool Gog) _storesSeen = (net.Allows(CouchHud.Core.Net.NetService.MicrosoftStore), net.Allows(CouchHud.Core.Net.NetService.Gog));
+
+    private (bool Microsoft, bool Gog) StorePictureSwitches() =>
+        (net.Allows(CouchHud.Core.Net.NetService.MicrosoftStore), net.Allows(CouchHud.Core.Net.NetService.Gog));
+
     private void ApplyNetPolicy()
     {
         var art = net.Allows(CouchHud.Core.Net.NetService.Artwork);
@@ -2907,8 +2926,10 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         artwork.Online = art;
         // Offline flips: the plugin providers are asked again (a paused plugin lists nothing), tabs follow.
         var offline = net.Offline;
-        if ((art && !was) || offline != _offlineSeen) RescanLibraryInBackground();
+        var stores = StorePictureSwitches();
+        if ((art && !was) || stores.Microsoft && !_storesSeen.Microsoft || stores.Gog && !_storesSeen.Gog || offline != _offlineSeen) RescanLibraryInBackground();
         _offlineSeen = offline;
+        _storesSeen = stores;
         plugins.RaiseTabsChanged();
         // Plugins that ask ServiceAllowed hear that Offline or a service switch changed (best effort, off the UI thread's work).
         plugins.NotifyServicesChanged();
@@ -3177,6 +3198,9 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
             case "netCatalog":
             case "netSystemUpdates":
             case "netSaves":
+            case "netMicrosoftStore":
+            case "netGog":
+            case "netWikipedia":
             case "catalogUpdateCheck":
             case "pluginAutoUpdate":
                 // Settings > Privacy: with parental controls on only with the parents' code for exactly this change; never on the locked couch.
@@ -3195,6 +3219,9 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
                         case "netCatalog": c.NetCatalog = netOn; break;
                         case "netSystemUpdates": c.NetSystemUpdates = netOn; break;
                         case "netSaves": c.NetSaves = netOn; break;
+                        case "netMicrosoftStore": c.NetMicrosoftStore = netOn; break;
+                        case "netGog": c.NetGog = netOn; break;
+                        case "netWikipedia": c.NetWikipedia = netOn; break;
                         case "catalogUpdateCheck": c.CatalogUpdateCheck = netOn; break;
                         case "pluginAutoUpdate": c.PluginAutoUpdate = netOn; break;
                     }
@@ -5997,13 +6024,20 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
     private IReadOnlyList<string> ExpectedPolicyGroups()
     {
         var expected = new List<string>();
-        if (Hardening.On) expected.Add(PolicyGroups.Lock.Id);
+        // While a locked start holds the lock back for the startup programs, what a crashed run left set is meant to stay.
+        if (Hardening.On || (_hardeningHold && Locked && !dev)) expected.Add(PolicyGroups.Lock.Id);
         if (LockOn && !_pcMode && !dev && config.Current.BlockTaskManager) expected.Add(PolicyGroups.TaskManager.Id);
         return expected;
     }
 
-    private IReadOnlyList<PolicyGroup> StuckPolicyGroups() =>
-        PolicyHelper.StuckGroups(dataDir, ExpectedPolicyGroups(), LockedDesktop.HasPendingState(dataDir));
+    private IReadOnlyList<PolicyGroup> StuckPolicyGroups()
+    {
+        var expected = ExpectedPolicyGroups();
+        var stuck = PolicyHelper.StuckGroups(dataDir, expected, LockedDesktop.HasPendingState(dataDir));
+        // Also what the helper still has marked and could not release (the recovery from a crash loop has no approval for it).
+        var releasing = !PolicyHelper.WaitIdle(TimeSpan.Zero);
+        return [.. stuck, .. PolicyRelease.LeftMarked(new WindowsRegistry(), PolicyHelper.Marked(dataDir), expected, releasing)];
+    }
 
     /// <summary>
     /// "Windows restrictions stuck - clean up": the service releases what it set; what stays (or everything, without a service) goes with
@@ -6019,7 +6053,7 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
         Ui(SyncLockState);
     }
 
-    /// <summary>At the start: policies that nothing explains are said clearly (once per start).</summary>
+    /// <summary>At the start: policies that are left over are said clearly (once per start).</summary>
     private void NotifyIfPoliciesStuck() => _ = Task.Run(() =>
     {
         try
@@ -6027,7 +6061,7 @@ public sealed partial class Hud(ConfigStore config, LibraryService library, Artw
             // The release after a crash and the helper's own work come first.
             PolicyHelper.WaitIdle(TimeSpan.FromSeconds(30));
             if (StuckPolicyGroups().Count == 0) return;
-            Console.Error.WriteLine("[lock] policies with the lock's values are stuck: no lock, no mark, no state");
+            Console.Error.WriteLine("[lock] policies with the lock's values are left over, no lock is meant to have them set");
             Ui(() => PostNotification("CouchHUD", Strings.Ref("stuck.title"), Strings.Ref("stuck.body"), security: true));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

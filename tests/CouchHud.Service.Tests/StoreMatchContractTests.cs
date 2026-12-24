@@ -90,6 +90,11 @@ public sealed class StoreMatchContractTests
         Assert.Contains("confirmed = HasParentCode;", set);
         // The floor is the strictest of every system (a region switch plus a harmless match frees nothing).
         Assert.Contains("previous = AgeRatings.KeptAge(storeInfo.Cached(item), KnownAge(item));", set);
+        // What the old match named where it knew no rating stays as a lower bound, under the same rule (only without the code).
+        var onlyUnconfirmed = set.IndexOf("if (!confirmed)", StringComparison.Ordinal);
+        var bound = set.IndexOf("previousAtLeast = AgeRatings.KeptAtLeast(storeInfo.Cached(item));", StringComparison.Ordinal);
+        Assert.True(onlyUnconfirmed >= 0 && bound > onlyUnconfirmed && change > bound, "the bound is read before the change");
+        Assert.Contains("library.SetStoreMatch(id, match, name, previous, confirmed, previousAtLeast);", set);
         var info = Body(hud, "    public ItemInfoView SetItemInfo(");
         Assert.Contains("RequireProfileChosen();", info);
         Assert.Contains("RequireUnlocked();", info);
@@ -103,17 +108,30 @@ public sealed class StoreMatchContractTests
     {
         var hud = Code("src", "CouchHud.Shell", "Hud.cs");
         Assert.Contains("private int? CachedAge(LibraryItem item) => CachedRating(item)?.Age;", hud);
-        Assert.Contains("private AgeRatings.Rating? CachedRating(LibraryItem item) => CachedRating(item, ActiveRatingSystem);", hud);
-        var rating = Body(hud, "    private AgeRatings.Rating? CachedRating(LibraryItem item, string system)");
-        Assert.Contains("AgeRatings.Effective(info, system)", rating);
-        Assert.Contains("AgeFloor(item) is { } floor && floor > (rating?.Age ?? 0) ? new AgeRatings.Rating(floor, null) : rating", rating);
-        // The check gets the verdict over every judged system, each with the floor as KnownAge has it.
-        Assert.Contains("CachedRating(item, s)?.Age ?? AgeFloor(item)", Body(hud, "    private int? VerdictAge(LibraryItem item)"));
+        // The known rating with the floor (AgeRatings.WithFloor, tested in Core).
+        Assert.Matches(@"private AgeRatings\.Rating\? CachedRating\(LibraryItem item\) =>\s+AgeRatings\.WithFloor\(storeInfo\.Cached\(item\), ActiveRatingSystem, AgeFloor\(item\)\);", hud);
+        // The check gets the verdict over every judged system, with the floor and the kept lower bound (AgeRatings.VerdictFor).
+        Assert.Contains("return AgeRatings.VerdictFor(storeInfo.Cached(item), JudgedRatingSystems, AgeFloor(item), KeptAgeAtLeast(item), p.AgeLimit, p.BlockUnknownAge);",
+            Body(hud, "    private int? VerdictAge(LibraryItem item)"));
+        // A lower bound makes nothing known: it is not part of the known age, neither for the badge nor for the floor of a change.
+        Assert.Contains("private int? KnownAge(LibraryItem item) => CachedAge(item) ?? AgeFloor(item);", hud);
+        Assert.Equal(2, Regex.Matches(hud, @"KeptAgeAtLeast\(").Count);
         Assert.Contains("return VerdictAge(item);", Body(hud, "    private int? AgeOf(LibraryItem item)"));
+        // Both start paths skip the look-up only when the base of the rating (Steam, or the picked store) has answered.
+        Assert.Contains("if (CachedAge(item) is not null && storeInfo.HasBaseAnswer(item)) return VerdictAge(item);",
+            Body(hud, "    private int? AgeOf(LibraryItem item)"));
+        Assert.Contains("(CachedAge(item) is null || !storeInfo.HasBaseAnswer(item)))", Body(hud, "    public async Task<object> ParentalCheckAsync(string id)"));
         Assert.Contains("Parental.CheckLaunch(item, VerdictAge(item), GrantFor(item));", Body(hud, "    public async Task<object> ParentalCheckAsync(string id)"));
         // The automatic match goes by the scanned name, never by a rename.
         var app = Code("src", "CouchHud.Shell", "App.xaml.cs");
         Assert.Contains("storeInfo.Lookup = library.StoreLookupOf;", app);
+        // The service of all sources, with the library's entries (who reads a cached answer) and the floor for a rating that gets milder.
+        Assert.Contains("var storeInfo = new GameInfoService(steamInfo,", app);
+        Assert.Contains("storeInfo.Items = () => library.Items;", app);
+        Assert.Contains("storeInfo.RatingDropped = (item, age) => library.KeepAgeFloor(item.Id, age);", app);
+        foreach (var source in new[] { "MicrosoftStore", "Gog", "Wikipedia" })
+            Assert.Contains($"GameSources.CreateClient(CouchHud.Core.Net.NetService.{source}, net)", app);
+        Assert.DoesNotContain("StoreInfoService", hud);
     }
 
     [Fact]

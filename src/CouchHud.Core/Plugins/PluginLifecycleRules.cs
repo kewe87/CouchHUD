@@ -52,6 +52,8 @@ public enum PluginHotOutcome
 /// not be stopped for sure waits for the restart: two copies of one plugin (two clients, two timers) must never run side by side.</item>
 /// <item>Stopping is immediate for CouchHUD in every case (the plugin is cut off first, then asked to stop); it is complete only when the
 /// plugin's own code confirmed it.</item>
+/// <item>A stopped plugin's code may stay in memory after the unload. As long as it does, the runtime hands it out again for the same path, so
+/// only the very same files start at once; other files (a reinstall, a changed folder) wait for the restart.</item>
 /// <item>An update always waits for the restart: the old files are held by the running code, the old code cannot be proven gone in bounded
 /// time, and an update that adds capabilities is a new approval, not a swap.</item>
 /// </list>
@@ -68,6 +70,13 @@ public static class PluginLifecycleRules
         PluginHotAction.Disable or PluginHotAction.Uninstall => !runningNow || thisStop is null || FullyStopped(thisStop.Value) ? PluginHotOutcome.Now : PluginHotOutcome.CutOffRestartForRest,
         _ => PluginHotOutcome.AtRestart
     };
+
+    /// <summary>
+    /// Would loading these files run older code? True while a load context of an earlier run of the folder is alive and was loaded from other
+    /// files. An unknown hash never counts as the same.
+    /// </summary>
+    public static bool OldCodeWouldRun(string loadedHash, string hashNow, bool contextAlive) =>
+        contextAlive && (loadedHash.Length == 0 || !loadedHash.Equals(hashNow, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The worst answer of several plugin instances in one folder.</summary>
     public static PluginStop Worst(IEnumerable<PluginStop> stops)

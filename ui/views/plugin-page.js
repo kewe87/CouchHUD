@@ -31,7 +31,7 @@ api.onPluginPageChanged?.(({ plugin, page }) => {
  * couch the existing unlock (code entry or Windows sign-in), then the same call once more. Cancelled, nothing is sent again. The host
  * checks the lock and the rights on both calls; this only asks.
  */
-const pressCall = (call) => withUnlock(() => withParentGrant(call), () => ensureUnlocked(t('plugins.codeReason')));
+const pressCall = (call) => withUnlock(() => withParentGrant(call), () => ensureUnlocked(t('plugin.fn.unlockReason')));
 
 export function declarativePage(plugin, pageInfo, { asTab = false } = {}) {
   /** Latest answer of the host: { title, description, rows, sections }. */

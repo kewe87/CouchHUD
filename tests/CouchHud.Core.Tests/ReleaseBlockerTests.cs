@@ -365,6 +365,21 @@ public sealed class PolicyReleaseRuleTests
     }
 
     [Fact]
+    public void A_marked_group_that_nothing_means_to_be_on_is_left_over()
+    {
+        var registry = new FakeRegistry();
+        registry.WriteDword(LockHardening.TaskManagerChange.Location, LockHardening.TaskManagerChange.Name, 1);
+
+        Assert.Equal(["taskmgr"], PolicyRelease.LeftMarked(registry, ["taskmgr"], [], releasing: false).Select(g => g.Id));
+        // Meant to be on right now, or the release is still under way: nothing to report yet.
+        Assert.Empty(PolicyRelease.LeftMarked(registry, ["taskmgr"], ["taskmgr"], releasing: false));
+        Assert.Empty(PolicyRelease.LeftMarked(registry, ["taskmgr"], [], releasing: true));
+        // Without a mark it is Stuck's case, without the value there is nothing left.
+        Assert.Empty(PolicyRelease.LeftMarked(registry, [], [], releasing: false));
+        Assert.Empty(PolicyRelease.LeftMarked(new FakeRegistry(), ["taskmgr"], [], releasing: false));
+    }
+
+    [Fact]
     public void The_exit_code_for_stuck_policies_has_a_message()
     {
         Assert.Equal("services.setupPoliciesStay", SetupExit.MessageKey(SetupExit.PoliciesStay));

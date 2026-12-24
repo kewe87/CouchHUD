@@ -348,11 +348,39 @@ body[data-view="detail"] #bg-hero.has-image ~ .bg-shade {
   pointer-events: none;
 }
 
+/* An own entry's name can be 200 characters long: three lines, then an ellipsis, so the icon or monogram above stays free. */
 .gen-name {
   position: relative;
   z-index: 1;
   max-width: 100%;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  /* Room for the descenders of the last line, which the cut would shave off; the margin keeps the text where it was. */
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+  anchor-name: --gen-name;
+}
+
+/*
+ * On a low tile (a skin's square cover) a long name reaches the icon: it moves up. Elsewhere the first value of min() wins, so it
+ * stands as before. The icon's centre stays half its size (46 % of the tile's width, 8rem at most) and a little air above the name.
+ */
+.art-fallback .gen-icon {
+  top: 40%;
+  top: min(40%, calc(anchor(--gen-name top) - min(23cqw, 4rem) - 0.2rem));
+}
+
+/*
+ * The monogram gives way the same way: its box ends early enough that the letters (38cqw high, centred above the 12cqw of padding)
+ * stay a little air above the name. 0 where they already do.
+ */
+.art-fallback .gen-mark {
+  align-content: center;
+  bottom: 0;
+  bottom: max(0px, calc(2 * anchor(--gen-name top) - 100% + 26cqw + 0.4rem));
 }
 
 .tile {
@@ -598,6 +626,37 @@ body[data-view="detail"] #bg-hero.has-image ~ .bg-shade {
   text-overflow: ellipsis;
 }
 
+/* A long name gives way, the facts beside it stay on one line. */
+#view:not([data-view="collection"]) .grid-title .meta {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A collection page has the entry's name inside these facts: the name is cut with an ellipsis, source and count stay whole. */
+#view[data-view="collection"] .grid-title h2 {
+  flex: 0 0 auto;
+  max-width: 50%;
+}
+
+#view[data-view="collection"] .grid-title .meta {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#view[data-view="collection"] .meta-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view[data-view="collection"] .meta-facts {
+  flex: none;
+  white-space: pre;
+}
+
 .grid-scroll {
   flex: 1;
   min-height: 0;
@@ -630,7 +689,11 @@ body[data-view="detail"] #bg-hero.has-image ~ .bg-shade {
 }
 
 .tile-label {
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   margin-top: 0.5rem;
   font-weight: 600;
   color: var(--muted);
@@ -647,14 +710,25 @@ body[data-view="detail"] #bg-hero.has-image ~ .bg-shade {
   font-size: 1.6rem;
 }
 
+/* The wide app tiles have less height: two lines there, and the icon makes room for the second one. */
+.grid-apps .gen-name {
+  -webkit-line-clamp: 2;
+}
+
+/* With a one-line name the first value of both min() wins (the place and size as before). 56.25cqw is the height of the 16:9 tile. */
 .grid-apps .gen-icon {
   top: 38%;
+  top: min(38%, calc((anchor(--gen-name top) + 0.5rem) / 2));
   width: 34%;
+  max-width: min(8rem, calc(56.25cqw - anchor-size(--gen-name height) - 1.9rem));
 }
 
 .grid-apps .gen-mark {
   font-size: 2rem;
   font-size: 22cqw;
+  /* 0 with a one-line name (its top is 2.64rem above the tile's bottom), up by the second line's height with two. */
+  top: min(0px, calc(anchor(--gen-name top) - 56.25cqw + 2.7rem));
+  bottom: 0;
 }
 
 .empty {
@@ -765,6 +839,13 @@ body[data-view="detail"] #bg-hero.has-image ~ .bg-shade {
   font-weight: 700;
   letter-spacing: -0.02em;
   text-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.4);
+  /* A very long name: three lines at most, then an ellipsis; a word without spaces breaks. */
+  flex-shrink: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .detail-logo {
@@ -819,6 +900,25 @@ body[data-view="detail"] #bg-hero.has-image ~ .bg-shade {
   -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Where the description comes from, small and close under it; as a button it is only as wide as its words. */
+.detail-credit {
+  align-self: flex-start;
+  margin-top: -0.8rem;
+  max-width: 52rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+button.action.detail-credit {
+  padding: 0.45rem 1.1rem;
+  font-size: 0.95rem;
+}
+
+button.action.detail-credit.focused {
+  color: var(--accent-contrast, #fff);
 }
 
 .detail-info {

@@ -132,8 +132,12 @@ let ambientFor = null;
 export async function setAmbient(item, fallbackHue) {
   ambientFor = item?.id ?? null;
   const root = document.documentElement;
-  const url = item?.art?.cover?.[0] ?? item?.art?.hero?.[0];
-  const color = url ? await sampleColor(url) : null;
+  // The first picture that can be read: a store's may not be on disk yet.
+  let color = null;
+  for (const url of [...(item?.art?.cover ?? []), ...(item?.art?.hero ?? [])]) {
+    color = await sampleColor(url);
+    if (color || ambientFor !== (item?.id ?? null)) break;
+  }
   if (ambientFor !== (item?.id ?? null)) return;
   root.style.setProperty('--ambient', color ?? `hsl(${fallbackHue} 70% 45%)`);
 }

@@ -28,7 +28,13 @@ public enum NetService
     /// </summary>
     Plugin,
     /// <summary>The clock check of the parental controls. No switch of its own: only Offline stops it (the limits then count by the PC's clock).</summary>
-    Time
+    Time,
+    /// <summary>Game info and age ratings from the Microsoft Store (NetMicrosoftStore); follows the artwork switch as <see cref="GameInfo"/> does.</summary>
+    MicrosoftStore,
+    /// <summary>Game info from GOG (NetGog); follows the artwork switch as <see cref="GameInfo"/> does.</summary>
+    Gog,
+    /// <summary>Game info from Wikipedia and Wikidata (NetWikipedia); only with the artwork switch, it brings no age rating.</summary>
+    Wikipedia
 }
 
 /// <summary>Raised when the privacy settings do not allow a connection. A HttpRequestException, so every caller that survives a network failure survives this too.</summary>
@@ -61,6 +67,9 @@ public sealed class NetPolicy(Func<AppConfig> config)
             NetService.SystemUpdates => c.NetSystemUpdates,
             NetService.Artwork => c.OnlineArtwork,
             NetService.GameInfo => c.OnlineArtwork || c.ParentalEnabled,
+            NetService.MicrosoftStore => c.NetMicrosoftStore && (c.OnlineArtwork || c.ParentalEnabled),
+            NetService.Gog => c.NetGog && (c.OnlineArtwork || c.ParentalEnabled),
+            NetService.Wikipedia => c.NetWikipedia && c.OnlineArtwork,
             NetService.Saves => c.NetSaves,
             NetService.Plugin => true,
             NetService.Time => true,

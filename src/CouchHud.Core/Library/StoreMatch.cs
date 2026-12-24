@@ -5,20 +5,37 @@ using CouchHud.Sdk;
 
 namespace CouchHud.Core.Library;
 
-/// <summary>What the store look-up of an entry goes by: a Steam app id, a name to search for, or nothing (both null).</summary>
+/// <summary>
+/// What the store look-up of an entry goes by: a Steam app id, a name to search for, the user's pick in another store
+/// (<see cref="Chosen"/>), or nothing (all null).
+/// </summary>
 public readonly record struct StoreLookup(string? AppId, string? Name)
 {
+    /// <summary>"ms:&lt;product id&gt;" or "gog:&lt;id&gt;" the user picked; Steam is not asked then.</summary>
+    public string? Chosen { get; init; }
+
     /// <summary>Stored with a cached answer: an answer for another lookup (the match was changed) is not used.</summary>
-    public string Key => AppId is { } a ? "app:" + a : Name is { } n ? "name:" + NameMatch.Canonical(n) : "none";
+    public string Key => AppId is { } a ? "app:" + a : Name is { } n ? "name:" + NameMatch.Canonical(n) : Chosen ?? "none";
 }
 
 /// <summary>One hit of the store search for the edit menu; <paramref name="Thumb"/> is the store's small capsule (only on an allowed artwork host).</summary>
-public sealed record StoreCandidate(string AppId, string Name, string? Thumb = null);
+/// <param name="AppId">The store's id of the entry.</param>
+/// <param name="Source">"steam", "ms" or "gog".</param>
+public sealed record StoreCandidate(string AppId, string Name, string? Thumb = null, string Source = StoreMatches.Steam)
+{
+    /// <summary>The match value that picks this entry (<see cref="StoreMatches.Validate"/>).</summary>
+    public string Match => Source == StoreMatches.Steam ? AppId : Source + ":" + AppId;
+}
 
 /// <summary>What the edit menu shows about an entry's store match and texts.</summary>
-/// <param name="Mode">"steam" (Steam's own entry, fixed), "auto" (by the scanned name), "manual" (an app id the user picked), "none".</param>
+/// <param name="Mode">"steam" (Steam's own entry, fixed), "auto" (by the scanned name), "manual" (an entry the user picked), "none".</param>
 /// <param name="AgeFloor">The stricter rating of an earlier match that still counts until the parents confirm the change.</param>
-public sealed record StoreMatchView(string Mode, string? AppId, string? Name, int? AgeFloor);
+/// <param name="Source">The store the picked entry is from: "steam", "ms" or "gog".</param>
+public sealed record StoreMatchView(string Mode, string? AppId, string? Name, int? AgeFloor, string Source = StoreMatches.Steam)
+{
+    /// <summary>A lower bound of an earlier match that still counts until the parents confirm (<see cref="ItemOverride.StoreAgeAtLeast"/>).</summary>
+    public int? AgeAtLeast { get; init; }
+}
 
 /// <summary>
 /// The store entry an entry is matched to. Steam's own games always go by their app id; every other entry by the name it was scanned
@@ -27,6 +44,9 @@ public sealed record StoreMatchView(string Mode, string? AppId, string? Name, in
 public static class StoreMatches
 {
     public const string None = "none";
+    public const string Steam = "steam";
+    public const string Microsoft = "ms";
+    public const string Gog = "gog";
     public const int MaxQueryLength = 100;
     public const int MaxResults = 10;
 
@@ -37,12 +57,34 @@ public static class StoreMatches
     /// <summary>Steam's own entries have their app id; nothing to choose there.</summary>
     public static bool CanChoose(LibraryItem item) => SteamStore.AppIdOf(item) is null;
 
-    /// <summary>A match from the bridge: null (automatic), "none" or an app id; anything else is refused.</summary>
+    /// <summary>A pick in another store, "ms:&lt;product id&gt;" or "gog:&lt;id&gt;"; the product id comes out in capitals.</summary>
+    public static bool TryStoreEntry(string? text, out string source, out string id)
+    {
+        source = id = "";
+        if (text is null) return false;
+        if (text.StartsWith(Microsoft + ":", StringComparison.Ordinal))
+        {
+            var product = text[(Microsoft.Length + 1)..];
+            // Checked before the capitals: ToUpperInvariant must not turn another letter into an allowed one.
+            if (product.Length != 12 || !product.All(char.IsAsciiLetterOrDigit)) return false;
+            (source, id) = (Microsoft, product.ToUpperInvariant());
+            return true;
+        }
+        if (text.StartsWith(Gog + ":", StringComparison.Ordinal) && GogStore.IsId(text[(Gog.Length + 1)..]))
+        {
+            (source, id) = (Gog, text[(Gog.Length + 1)..]);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>A match from the bridge: null (automatic), "none", a Steam app id, "ms:…" or "gog:…"; anything else is refused.</summary>
     public static string? Validate(string? match)
     {
         if (match is null) return null;
         var text = match.Trim();
         if (text == None || IsAppId(text)) return text;
+        if (TryStoreEntry(text, out var source, out var id)) return source + ":" + id;
         throw new ArgumentException(Strings.Get("store.matchInvalid"));
     }
 
@@ -60,26 +102,37 @@ public static class StoreMatches
         if (SteamStore.AppIdOf(item) is { } steam) return new StoreLookup(steam, null);
         if (o?.StoreMatch == None) return new StoreLookup(null, null);
         if (IsAppId(o?.StoreMatch)) return new StoreLookup(o!.StoreMatch, null);
+        if (TryStoreEntry(o?.StoreMatch, out var source, out var id)) return new StoreLookup(null, null) { Chosen = source + ":" + id };
         return new StoreLookup(null, scannedName);
     }
 
-    public static StoreMatchView View(LibraryItem item, ItemOverride? o) =>
-        SteamStore.AppIdOf(item) is { } steam ? new StoreMatchView("steam", steam, null, null)
-        : o?.StoreMatch == None ? new StoreMatchView("none", null, null, o.StoreAgeFloor)
-        : IsAppId(o?.StoreMatch) ? new StoreMatchView("manual", o!.StoreMatch, o.StoreMatchName, o.StoreAgeFloor)
-        : new StoreMatchView("auto", null, null, o?.StoreAgeFloor);
+    public static StoreMatchView View(LibraryItem item, ItemOverride? o)
+    {
+        if (SteamStore.AppIdOf(item) is { } steam) return new StoreMatchView("steam", steam, null, null);
+        var view = o?.StoreMatch == None ? new StoreMatchView("none", null, null, o.StoreAgeFloor)
+            : IsAppId(o?.StoreMatch) ? new StoreMatchView("manual", o!.StoreMatch, o.StoreMatchName, o.StoreAgeFloor)
+            : TryStoreEntry(o?.StoreMatch, out var source, out var id) ? new StoreMatchView("manual", id, o!.StoreMatchName, o.StoreAgeFloor, source)
+            : new StoreMatchView("auto", null, null, o?.StoreAgeFloor);
+        return view with { AgeAtLeast = o?.StoreAgeAtLeast };
+    }
 
     /// <summary>
-    /// Sets the match. <paramref name="previousAge"/> is the rating that counted before; unless the parents confirmed the change
-    /// (<paramref name="confirmed"/>), the stricter of it and an earlier pending one stays as the floor. Confirmed, the floor goes.
+    /// Sets the match. <paramref name="previousAge"/> is the rating that counted before, <paramref name="previousAtLeast"/> the lower bound
+    /// of a match that left it unknown (<see cref="CouchHud.Core.Parental.AgeRatings.KeptAtLeast"/>). Unless the parents confirmed the change
+    /// (<paramref name="confirmed"/>), the stricter of each and an earlier pending one stays. Confirmed, both go.
     /// </summary>
-    public static void Apply(ItemOverride o, string? match, string? name, int? previousAge, bool confirmed)
+    public static void Apply(ItemOverride o, string? match, string? name, int? previousAge, bool confirmed, int? previousAtLeast = null)
     {
         match = Validate(match);
         o.StoreMatch = match;
-        o.StoreMatchName = IsAppId(match) ? InfoOverrides.Clip(name, MaxQueryLength) : null;
-        if (confirmed) o.StoreAgeFloor = null;
-        else if (previousAge is > 0 && previousAge > (o.StoreAgeFloor ?? 0)) o.StoreAgeFloor = previousAge;
+        o.StoreMatchName = match is null || match == None ? null : InfoOverrides.Clip(name, MaxQueryLength);
+        if (confirmed)
+        {
+            o.StoreAgeFloor = o.StoreAgeAtLeast = null;
+            return;
+        }
+        if (previousAge is > 0 && previousAge > (o.StoreAgeFloor ?? 0)) o.StoreAgeFloor = previousAge;
+        if (previousAtLeast is > 0 && previousAtLeast > (o.StoreAgeAtLeast ?? 0)) o.StoreAgeAtLeast = previousAtLeast;
     }
 }
 
@@ -184,6 +237,9 @@ public static class InfoOverrides
         return merged with
         {
             Description = o.Description is not null ? Clip(o.Description, MaxDescription) : merged.Description,
+            // The user's own text has no source to name.
+            DescriptionSource = o.Description is not null ? null : merged.DescriptionSource,
+            DescriptionUrl = o.Description is not null ? null : merged.DescriptionUrl,
             Developers = Entries(o.Developers) ?? merged.Developers,
             Publishers = Entries(o.Publishers) ?? merged.Publishers,
             ReleaseDate = o.ReleaseDate is not null ? Clip(o.ReleaseDate, MaxDate) : merged.ReleaseDate,

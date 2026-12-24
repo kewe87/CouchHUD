@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using CouchHud.Core.Localization;
 using CouchHud.Core.Plugins;
@@ -57,10 +58,11 @@ public sealed class PluginHotLoadTests : IDisposable
         public string InitDone => Marker + ".initdone";
     }
 
-    /// <summary>A plugin assembly: Initialize keeps the context in the static field Ctx and registers the function "fn"; the modes add the rest.</summary>
-    private Built Build(string folder, string pluginId, Mode mode = Mode.None)
+    /// <summary>A plugin assembly: Initialize keeps the context in the static field Ctx and registers the function "fn"; the modes add the rest.
+    /// A newer version of the same plugin is built with the same <paramref name="assemblyName"/> and another <paramref name="functionId"/>.</summary>
+    private Built Build(string folder, string pluginId, Mode mode = Mode.None, string? assemblyName = null, string functionId = "fn")
     {
-        var name = "HotPlugin" + Interlocked.Increment(ref _counter);
+        var name = assemblyName ?? "HotPlugin" + Interlocked.Increment(ref _counter);
         var dir = Path.Combine(Plugins, folder);
         Directory.CreateDirectory(dir);
         var marker = Path.Combine(_root, folder + ".marker");
@@ -89,7 +91,7 @@ public sealed class PluginHotLoadTests : IDisposable
         il.Emit(OpCodes.Newarr, typeof(PluginFunction));
         il.Emit(OpCodes.Dup);
         il.Emit(OpCodes.Ldc_I4_0);
-        il.Emit(OpCodes.Ldstr, "fn");
+        il.Emit(OpCodes.Ldstr, functionId);
         il.Emit(OpCodes.Ldstr, "Funktion");
         il.Emit(OpCodes.Ldstr, "Function");
         il.Emit(OpCodes.Newobj, typeof(PluginFunction).GetConstructor([typeof(string), typeof(string), typeof(string)])!);
@@ -373,7 +375,9 @@ public sealed class PluginHotLoadTests : IDisposable
         Assert.Equal(Strings.Get("plugin.initTimeout", "hothang"), info.Error);
         Assert.Empty(manager.Functions);
         Assert.Null(manager.GrantOf("hothang"));
-        // The next plugin loads fine (the lifecycle lock was released).
+        // The next plugin loads fine (the lifecycle lock was released). The short limit was only for the hanging one: a healthy plugin must
+        // not depend on how fast the machine is.
+        manager.InitializeTimeout = TimeSpan.FromSeconds(30);
         var other = Build("hotafter", "hotafter");
         var second = new PluginTrust(DataDir);
         second.Trust("hotafter", other.Dir, new PluginTrustEntry { Hash = "", Origin = PluginOrigin.ThirdParty, Capabilities = [] });
@@ -1069,6 +1073,136 @@ public sealed class PluginHotLoadTests : IDisposable
         Assert.Equal(InstalledStart.AtRestart, InstalledStartRules.Judge([Line(error: "unknown") with { NeedsApproval = true }]));
         Assert.Equal(InstalledStart.AtRestart, InstalledStartRules.Judge([]));
     }
+
+    // ---- Uninstalled and installed again without a restart ----
+
+    /// <summary>A type of the loaded plugin: while it is referenced its code stays in memory, as with a thread or a handler a plugin left behind.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type CodeOf(Built plugin) => AssemblyLoadContext.All.SelectMany(c => c.Assemblies)
+        .Single(a => a.GetName().Name == plugin.AssemblyName).GetType(plugin.AssemblyName + ".P")!;
+
+    /// <summary>What the host does on an uninstall: mark, stop, move the folder away, drop the listing.</summary>
+    private async Task<PluginManager.StopResult> Uninstall(PluginManager manager, PluginTrust trust, Built plugin)
+    {
+        trust.MarkRemoved(plugin.Folder);
+        var result = await manager.StopAsync(plugin.Folder);
+        Directory.Move(plugin.Dir, Path.Combine(_root, plugin.Folder + "-trash" + Interlocked.Increment(ref _counter)));
+        trust.ClearRemoved(plugin.Folder);
+        manager.DropListing(plugin.Folder);
+        return result;
+    }
+
+    private static void TrustAgain(PluginTrust trust, Built plugin) =>
+        trust.Trust(plugin.Folder, plugin.Dir, new PluginTrustEntry { Hash = "", Origin = PluginOrigin.ThirdParty, Version = "2.0.0", Capabilities = [] });
+
+    private static string[] FunctionIds(PluginManager manager) => manager.Functions.Select(f => f.Function.Id).ToArray();
+
+    [Fact]
+    public async Task A_new_version_installed_while_the_old_code_is_still_in_memory_waits_for_the_restart()
+    {
+        var v1 = Build("hotswap", "hotswap", Mode.DisposeMarks);
+        var trust = Trusted(v1);
+        var manager = Manager(trust);
+        await manager.LoadNowAsync("hotswap");
+        var oldCode = new List<Type> { CodeOf(v1) };
+        var result = await Uninstall(manager, trust, v1);
+        Assert.True(result.FullyStopped);
+        Assert.False(result.Collected, "the test needs a load context that stays alive");
+
+        var v2 = Build("hotswap", "hotswap", Mode.DisposeMarks, v1.AssemblyName, "fn2");
+        TrustAgain(trust, v2);
+        var infos = await manager.LoadNowAsync("hotswap");
+
+        // Neither the old code nor anything else started.
+        Assert.Equal([], FunctionIds(manager));
+        var info = Assert.Single(infos);
+        Assert.False(info.Loaded);
+        Assert.True(info.NeedsRestartToStart);
+        Assert.True(Assert.Single(manager.Plugins).StartsAfterRestart);
+        Assert.False(manager.IsRunning("hotswap"));
+        Assert.Null(manager.GrantOf("hotswap"));
+        Assert.Equal(InstalledStart.AtRestart, InstalledStartRules.Judge(infos));
+
+        // Once the old code is let go, the next start by hand asks the runtime again and runs the new version.
+        oldCode.Clear();
+        Assert.True(Assert.Single(await manager.LoadNowAsync("hotswap")).Loaded);
+        Assert.Equal(["fn2"], FunctionIds(manager));
+    }
+
+    [Fact]
+    public async Task The_same_files_start_at_once_while_the_old_code_is_in_memory_and_other_files_still_wait()
+    {
+        var v1 = Build("hotsame", "hotsame", Mode.DisposeMarks);
+        var trust = Trusted(v1);
+        var manager = Manager(trust);
+        await manager.LoadNowAsync("hotsame");
+        var oldCode = CodeOf(v1);
+        Assert.False((await manager.StopAsync("hotsame")).Collected, "the test needs a load context that stays alive");
+
+        // Switched off and on again with unchanged files.
+        var again = Assert.Single(await manager.LoadNowAsync("hotsame"));
+        Assert.True(again.Loaded);
+        Assert.False(again.NeedsRestartToStart);
+        Assert.Equal(["fn"], FunctionIds(manager));
+
+        // The second run may be collected, the first one still is in memory: it is not forgotten.
+        await Uninstall(manager, trust, v1);
+        var v2 = Build("hotsame", "hotsame", Mode.DisposeMarks, v1.AssemblyName, "fn2");
+        TrustAgain(trust, v2);
+        var changed = Assert.Single(await manager.LoadNowAsync("hotsame"));
+        GC.KeepAlive(oldCode);
+
+        Assert.True(changed.NeedsRestartToStart);
+        Assert.Empty(manager.Functions);
+    }
+
+    [Fact]
+    public async Task A_new_version_starts_at_once_when_the_old_code_is_gone()
+    {
+        var v1 = Build("hotfresh", "hotfresh", Mode.DisposeMarks);
+        var trust = Trusted(v1);
+        var manager = Manager(trust);
+        await manager.LoadNowAsync("hotfresh");
+        var result = await Uninstall(manager, trust, v1);
+        Assert.True(result.Collected, "the load context was not collected");
+
+        var v2 = Build("hotfresh", "hotfresh", Mode.DisposeMarks, v1.AssemblyName, "fn2");
+        TrustAgain(trust, v2);
+        var info = Assert.Single(await manager.LoadNowAsync("hotfresh"));
+
+        Assert.True(info.Loaded);
+        Assert.False(info.NeedsRestartToStart);
+        Assert.Equal(["fn2"], FunctionIds(manager));
+    }
+
+    [Fact]
+    public async Task A_new_version_after_a_start_that_hung_waits_for_the_restart()
+    {
+        // The hung Initialize keeps running in the old code although the failed start unloaded its context.
+        var v1 = Build("hothunginstall", "hothunginstall", Mode.DisposeMarks | Mode.InitHangs);
+        var trust = Trusted(v1);
+        var manager = Manager(trust, initTimeout: TimeSpan.FromSeconds(1));
+        Assert.NotNull(Assert.Single(await manager.LoadNowAsync("hothunginstall")).Error);
+
+        await Uninstall(manager, trust, v1);
+        var v2 = Build("hothunginstall", "hothunginstall", Mode.DisposeMarks, v1.AssemblyName, "fn2");
+        TrustAgain(trust, v2);
+        var info = Assert.Single(await manager.LoadNowAsync("hothunginstall"));
+
+        Assert.False(info.Loaded);
+        Assert.Null(info.Error);
+        Assert.True(info.NeedsRestartToStart);
+        Assert.Empty(manager.Functions);
+    }
+
+    [Theory]
+    [InlineData("aa", "bb", true, true)]
+    [InlineData("aa", "aa", true, false)]
+    [InlineData("aa", "AA", true, false)]
+    [InlineData("aa", "bb", false, false)]
+    [InlineData("", "", true, true)]
+    public void Old_code_would_run_only_while_it_is_alive_and_the_files_differ(string loaded, string now, bool alive, bool expected) =>
+        Assert.Equal(expected, PluginLifecycleRules.OldCodeWouldRun(loaded, now, alive));
 
     // ---- Removal after the stop (retries) ----
 

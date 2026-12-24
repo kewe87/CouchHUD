@@ -1,4 +1,4 @@
-CouchHUD – before you start
+﻿CouchHUD – before you start
 
 CouchHUD is a console-style interface for your Windows PC on the TV.
 

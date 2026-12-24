@@ -171,6 +171,7 @@ public static class PluginLint
         var refs = new List<(string File, string Assembly)>();
         var defs = new List<(string File, string Assembly)>();
         long scanned = 0;
+        Version? sdkReference = null;
         foreach (var entry in zip.Entries)
         {
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) continue;
@@ -180,18 +181,29 @@ public static class PluginLint
                 problems.Add(typeProblem);
                 continue;
             }
-            if (legacy || !Path.GetExtension(name).Equals(".dll", StringComparison.OrdinalIgnoreCase)) continue;
-            scanned += entry.Length;
-            if (entry.Length > MaxScannedBytes || scanned > MaxScannedBytes)
+            if (!Path.GetExtension(name).Equals(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+            // A legacy package is only looked at for the SDK it references; the size limits are not a reason to refuse it.
+            if (legacy && entry.Length > MaxScannedBytes) continue;
+            if (!legacy)
             {
-                problems.Add(Strings.Get("plugin.lint.tooLarge", name));
-                continue;
+                scanned += entry.Length;
+                if (entry.Length > MaxScannedBytes || scanned > MaxScannedBytes)
+                {
+                    problems.Add(Strings.Get("plugin.lint.tooLarge", name));
+                    continue;
+                }
             }
             using var stream = entry.Open();
             using var buffer = new MemoryStream((int)entry.Length);
             stream.CopyTo(buffer);
-            ScanInto(buffer.ToArray(), name, findings, problems, refs, defs);
+            var image = buffer.ToArray();
+            if (SdkReference(image) is { } referenced && (sdkReference is null || referenced > sdkReference)) sdkReference = referenced;
+            if (!legacy) ScanInto(image, name, findings, problems, refs, defs);
         }
+        // .NET does not load code built against a newer SDK assembly than the one that runs, whatever the catalog's minimum version says.
+        var running = typeof(SdkVersion).Assembly.GetName().Version!;
+        if (sdkReference > new Version(running.Major, running.Minor, running.Build))
+            throw new CatalogException(Strings.Get("catalog.needsVersion", sdkReference!.ToString(3), CatalogRules.AppVersion));
         CheckReferences(refs, defs, origin, problems);
         Throw(Evaluate(findings, origin, capabilities, sdk, declaresServices), problems);
     }
@@ -306,7 +318,31 @@ public static class PluginLint
         return refs.Select(r => r.Assembly).ToList();
     }
 
-    private static void ScanInto(byte[] image, string name, List<LintFinding> findings, List<string> problems, List<(string File, string Assembly)> refs,
+    /// <summary>The version (major.minor.build) of CouchHud.Sdk a .NET file references; null for none or for anything unreadable.</summary>
+    private static Version? SdkReference(byte[] image)
+    {
+        try
+        {
+            using var pe = new PEReader(new MemoryStream(image));
+            if (!pe.HasMetadata) return null;
+            var md = pe.GetMetadataReader();
+            Version? highest = null;
+            foreach (var handle in md.AssemblyReferences)
+            {
+                var reference = md.GetAssemblyReference(handle);
+                if (!md.GetString(reference.Name).Equals("CouchHud.Sdk", StringComparison.OrdinalIgnoreCase)) continue;
+                var v = new Version(reference.Version.Major, reference.Version.Minor, Math.Max(reference.Version.Build, 0));
+                if (highest is null || v > highest) highest = v;
+            }
+            return highest;
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static void ScanInto(byte[] image,string name, List<LintFinding> findings, List<string> problems, List<(string File, string Assembly)> refs,
         List<(string File, string Assembly)>? defs)
     {
         try

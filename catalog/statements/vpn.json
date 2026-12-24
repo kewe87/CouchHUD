@@ -4,7 +4,7 @@
   "version": "1.0.1",
   "sha256": "",
   "sdk": 3,
-  "minCouchHud": "0.6.0",
+  "minCouchHud": "0.7.0",
   "capabilities": [
     "pages",
     "quickActions",

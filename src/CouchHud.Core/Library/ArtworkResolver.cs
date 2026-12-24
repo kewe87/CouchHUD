@@ -10,6 +10,7 @@ namespace CouchHud.Core.Library;
 ///  1. What the launchers keep locally (Epic catalog, package logos): already on the item from the scanners
 ///  2. SteamGridDB (free account, API key in config) - covers nearly everything
 ///  3. Steam store search by name (no key; see <see cref="NameMatch"/>) - then Steam's CDN artwork
+///     Xbox and GOG games (and a picked Microsoft Store or GOG entry) get that store's pictures before these (<see cref="StorePicturesOf"/>)
 ///  4. The exe's own icon (for apps and games started from an exe), extracted locally
 /// What stays empty is drawn by the UI as a generated banner.
 /// Art the user set themselves always wins; lookups only fill empty slots. Lookups (including misses)
@@ -140,7 +141,138 @@ public sealed partial class ArtworkResolver
     private bool NeedsArt(LibraryItem item) =>
         (item.Art.Cover.Count == 0 && (item.Type == ItemType.Game || _apiKey.Length > 0))
         // Clear logos only come from SteamGridDB for entries that already have a cover.
-        || (item.Art.Logo.Count == 0 && _apiKey.Length > 0);
+        || (item.Art.Logo.Count == 0 && _apiKey.Length > 0)
+        // A store that knows the entry has its cover and banner.
+        || ((item.Art.Cover.Count == 0 || item.Art.Hero.Count == 0) && UsesStore(item))
+        // An Xbox package's own tile and splash screen give way to the store's cover and banner.
+        // They give way to a pinned game's too.
+        || ((HasPackageImage(item, item.Art.Cover) || HasPackageImage(item, item.Art.Hero)) && (UsesStore(item) || PinOf(item) is not null));
+
+    /// <summary>A picture the scan took out of an Xbox package (<see cref="LauncherArtwork.FromPackage"/>): a local file of an "xbox" entry.</summary>
+    private static bool HasPackageImage(LibraryItem item, IReadOnlyList<string> slot) =>
+        item.Source == "xbox" && slot.Any(u => u.StartsWith("file:", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The store's picture in front of the package's, which stays as the fallback. Only while it can be loaded or is on disk already: with
+    /// the switch off or offline and nothing loaded, the entry looks as before. A pinned artwork game goes in front the same way, with all
+    /// its addresses (a Steam one may be gone).
+    /// </summary>
+    private IReadOnlyList<string> InFrontOfPackage(LibraryItem item, IReadOnlyList<string> slot, List<string> found)
+    {
+        if (!HasPackageImage(item, slot)) return slot;
+        if (PinOf(item) is not null)
+        {
+            var pinned = found.Where(ArtworkSources.IsAllowed).ToList();
+            return pinned.Count == 0 || !(Online || pinned.Any(u => Images?.Has(u) == true)) ? slot : [.. pinned, .. slot.Where(u => !pinned.Contains(u))];
+        }
+        if (StoreEntryOf(item) is not { } store || !UsesStore(item, store)) return slot;
+        var picture = found.FirstOrDefault(u => ArtworkSources.IsAllowed(u) && ArtworkSources.StoreOfHost(new Uri(u).IdnHost) == store.Source);
+        return picture is null || !(StoreOpen(store.Source) || Images?.Has(picture) == true) ? slot : [picture, .. slot.Where(u => u != picture)];
+    }
+
+    // ----- the pictures of the Microsoft Store and GOG -----
+
+    /// <summary>
+    /// The store's pictures for an entry it knows by id (an Xbox package, a GOG id) or the user picked there; set by the host
+    /// (<see cref="GameInfoService.PicturesAsync"/>). Null: no store pictures.
+    /// </summary>
+    public Func<LibraryItem, CancellationToken, Task<StorePictures?>>? StorePicturesOf { get; set; }
+
+    /// <summary>The store's own switch ("ms", "gog"; Settings › Privacy): without it nothing is asked there and no picture of it is loaded.</summary>
+    public Func<string, bool> StoreAllowed { get; set; } = _ => false;
+
+    private sealed record StoreEntry(string Source, string Id, bool Chosen);
+
+    /// <summary>The store entry that stands for an entry: the user's "ms:"/"gog:" pick, else its own Xbox package or GOG id. A pin, "none" and Steam come first.</summary>
+    private StoreEntry? StoreEntryOf(LibraryItem item)
+    {
+        if (SteamStore.AppIdOf(item) is not null || PinOf(item) is not null) return null;
+        var match = StoreMatchOf(item.Id);
+        if (StoreMatches.TryStoreEntry(match, out var source, out var picked)) return new StoreEntry(source, picked, true);
+        if (match == StoreMatches.None || StoreMatches.IsAppId(match)) return null;
+
+        string? IdAfter(string prefix) =>
+            item.Source == prefix && item.Id.StartsWith(prefix + ":", StringComparison.Ordinal) ? item.Id[(prefix.Length + 1)..] : null;
+        if (IdAfter("xbox") is { } pfn && MicrosoftStore.IsPackageFamilyName(pfn)) return new StoreEntry(StoreMatches.Microsoft, pfn, false);
+        return IdAfter("gog") is { } gog && GogStore.IsId(gog) ? new StoreEntry(StoreMatches.Gog, gog, false) : null;
+    }
+
+    private bool StoreOpen(string source) => Online && StorePicturesOf is not null && StoreAllowed(source);
+
+    private static string StoreKey(LibraryItem item, StoreEntry store) =>
+        (store.Chosen ? $"{item.Type}:store:{store.Source}:{store.Id}" : $"{item.Type}:v3:{store.Source}:{store.Id}").ToLowerInvariant();
+
+    /// <summary>
+    /// Whether the entry's cache line is the store's: a pick always; an automatic store entry while the store may be asked, and afterwards
+    /// as long as it has pictures there (switching off keeps what was found, and never asking leaves the line by name in use).
+    /// </summary>
+    private bool UsesStore(LibraryItem item) => StoreEntryOf(item) is { } store && UsesStore(item, store);
+
+    private bool UsesStore(LibraryItem item, StoreEntry store) =>
+        store.Chosen || StoreOpen(store.Source) || CachedLookup(StoreKey(item, store)) is { Art: not null };
+
+    /// <summary>
+    /// The pictures of an entry, slot by slot: the store's first, then Steam's (never by name for a "ms:"/"gog:" pick), then SteamGridDB's.
+    /// Not answered: the store could not be asked, nothing may be cached from this.
+    /// </summary>
+    private async Task<(bool Answered, CachedArt? Art)> FindArtAsync(LibraryItem item, CancellationToken ct, bool reload = false)
+    {
+        StorePictures? pictures = null;
+        var store = StoreEntryOf(item);
+        var closed = false;
+        if (store is not null && UsesStore(item, store))
+        {
+            if (!StoreOpen(store.Source))
+            {
+                // Switched off: a line with pictures stays as it is, and no miss is remembered for a pick.
+                if (CachedLookup(StoreKey(item, store)) is { Art: not null }) return (false, null);
+                closed = true;
+            }
+            else
+            {
+                try
+                {
+                    pictures = await StorePicturesOf!(item, ct);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+                {
+                    // The store alone is out: the other entries are still looked up.
+                    Console.Error.WriteLine($"[artwork] {store.Source} {item.Name}: {ex.Message}");
+                    return (false, null);
+                }
+            }
+        }
+
+        // A package that has both pictures is only here for the store's: nobody else is asked (no logo it did not have before).
+        var onlyStore = !reload && store is not null && UsesStore(item, store)
+            && HasPackageImage(item, item.Art.Cover) && HasPackageImage(item, item.Art.Hero) && !(_apiKey.Length > 0 && item.Art.Logo.Count == 0);
+        var steam = !onlyStore && (item.Type == ItemType.Game || HasChosenApp(item)) ? await FromSteamStore(item, ct) : null;
+        var art = WithStore(store?.Source, pictures, steam);
+        if (!onlyStore && _apiKey.Length > 0 && (art is null || steam is null && pictures is not null))
+        {
+            var more = await FromSteamGridDb(item, ct);
+            art = art is null ? more : more is null ? art : new CachedArt(
+                [.. art.Cover, .. more.Cover], [.. art.Hero, .. more.Hero], [.. art.Logo ?? [], .. more.Logo ?? []], more.Square);
+        }
+        return (art is not null || !closed, art);
+    }
+
+    /// <summary>The store's addresses in front of the others; only those on the store's own picture hosts.</summary>
+    private static CachedArt? WithStore(string? source, StorePictures? pictures, CachedArt? rest)
+    {
+        List<string> Slot(string? first, List<string>? others) =>
+            first is not null && ArtworkSources.IsAllowed(first) && ArtworkSources.StoreOfHost(new Uri(first).IdnHost) == source
+                ? [first, .. others ?? []]
+                : others ?? [];
+
+        var cover = Slot(pictures?.Cover, rest?.Cover);
+        var hero = Slot(pictures?.Banner, rest?.Hero);
+        var logo = Slot(pictures?.Logo, rest?.Logo);
+        return cover.Count + hero.Count + logo.Count == 0 ? rest : new CachedArt(cover, hero, logo, rest?.Square);
+    }
+
+    /// <summary>Whether this address may be loaded now: a store's picture hosts need artwork and the store's switch.</summary>
+    private bool MayLoad(Uri uri) => ArtworkSources.StoreOfHost(uri.IdnHost) is not { } store || Online && StoreAllowed(store);
 
     /// <summary>The store entry the user picked for an entry (an app id or "none"), by item id; null: automatic. Set by the library.</summary>
     public Func<string, string?> StoreMatchOf { get; set; } = _ => null;
@@ -154,14 +286,15 @@ public sealed partial class ArtworkResolver
         PinOf(item) is { } pin ? $"{item.Type}:pin:{pin}".ToLowerInvariant()
         : StoreMatchOf(item.Id) is { } match && (match == StoreMatches.None || StoreMatches.IsAppId(match))
         ? $"{item.Type}:store:{match}".ToLowerInvariant()
+        : StoreEntryOf(item) is { } store && UsesStore(item, store) ? StoreKey(item, store)
         : $"{item.Type}:v2:{Normalize(item.Name)}".ToLowerInvariant();
 
     /// <summary>A Steam app id the user chose for this entry: the pinned artwork game or the picked store entry.</summary>
     private bool HasChosenApp(LibraryItem item) => ArtworkMatches.SteamAppId(PinOf(item)) is not null || StoreMatches.IsAppId(StoreMatchOf(item.Id));
 
     /// <summary>
-    /// The Steam app id the art comes from: Steam's own, the picked one, none when "none" was picked, else by name (games only:
-    /// apps of the same name are too often something else).
+    /// The Steam app id the art comes from: Steam's own, the picked one, none when "none" or another store's entry was picked, else by name
+    /// (games only: apps of the same name are too often something else).
     /// </summary>
     private async Task<string?> StoreAppIdAsync(LibraryItem item, CancellationToken ct)
     {
@@ -169,7 +302,7 @@ public sealed partial class ArtworkResolver
         // A pinned artwork game decides: its Steam app, or none when it is a game of SteamGridDB.
         if (PinOf(item) is { } pin) return ArtworkMatches.SteamAppId(pin);
         var match = StoreMatchOf(item.Id);
-        if (match == StoreMatches.None) return null;
+        if (match == StoreMatches.None || StoreMatches.TryStoreEntry(match, out _, out _)) return null;
         if (StoreMatches.IsAppId(match)) return match;
         return item.Type == ItemType.Game ? await _ids.FindAsync(item.Name, ct) : null;
     }
@@ -279,9 +412,8 @@ public sealed partial class ArtworkResolver
                         try
                         {
                             // Steam's store first (no key, official images), SteamGridDB for what it doesn't have.
-                            var art = item.Type == ItemType.Game || HasChosenApp(item) ? await FromSteamStore(item, ct) : null;
-                            if (art is null && _apiKey.Length > 0) art = await FromSteamGridDb(item, ct);
-                            lock (_cacheLock) _cache[key] = new CacheEntry(art, Clock());
+                            var (answered, art) = await FindArtAsync(item, ct);
+                            if (answered) lock (_cacheLock) _cache[key] = new CacheEntry(art, Clock());
                             if (art is not null)
                             {
                                 changed = true;
@@ -378,7 +510,7 @@ public sealed partial class ArtworkResolver
 
     /// <summary>Whether this entry has a store or SteamGridDB to ask at all.</summary>
     private bool CanLookup(LibraryItem item) =>
-        item.Type == ItemType.Game || HasChosenApp(item) || _apiKey.Length > 0;
+        item.Type == ItemType.Game || HasChosenApp(item) || _apiKey.Length > 0 || UsesStore(item);
 
     /// <summary>
     /// A slot counts as missing when no image of it is on disk: it is empty, or none of its downloadable addresses has arrived.
@@ -395,7 +527,7 @@ public sealed partial class ArtworkResolver
     }
 
     private bool CanSupplyHero(LibraryItem item) =>
-        SteamStore.AppIdOf(item) is not null || HasChosenApp(item) || _apiKey.Length > 0;
+        SteamStore.AppIdOf(item) is not null || HasChosenApp(item) || _apiKey.Length > 0 || UsesStore(item);
 
     /// <summary>Cover and banner (hero) always count; the logo only when a real address for it is known (most Steam games have none).</summary>
     private bool HasMissingSlot(LibraryItem item) =>
@@ -474,8 +606,7 @@ public sealed partial class ArtworkResolver
         {
             if (await StoreAppIdAsync(current, ct) is { } appId) await _steamAssets.RefreshAsync(appId, ct);
             var item = WithSteamAssets(source, _steamAssets.Peek);
-            var art = item.Type == ItemType.Game || HasChosenApp(item) ? await FromSteamStore(item, ct) : null;
-            if (art is null && _apiKey.Length > 0) art = await FromSteamGridDb(item, ct);
+            var (_, art) = await FindArtAsync(item, ct);
             if (art is not null)
             {
                 lock (_cacheLock) _cache[key] = new CacheEntry(art, now);
@@ -562,8 +693,7 @@ public sealed partial class ArtworkResolver
             {
                 if (await StoreAppIdAsync(item, ct) is { } appId) await _steamAssets.RefreshAsync(appId, ct);
                 item = WithSteamAssets(source, _steamAssets.Peek);
-                var art = item.Type == ItemType.Game || HasChosenApp(item) ? await FromSteamStore(item, ct) : null;
-                if (art is null && _apiKey.Length > 0) art = await FromSteamGridDb(item, ct);
+                var (_, art) = await FindArtAsync(item, ct, reload: true);
                 if (art is not null)
                 {
                     lock (_cacheLock) _cache[key] = new CacheEntry(art, now);
@@ -650,7 +780,7 @@ public sealed partial class ArtworkResolver
                 // A local file, or an address the UI loads itself, ends the list: nothing below it is shown anyway.
                 if (!ArtworkSources.IsAllowed(url)) break;
                 if (Images.Has(url)) break;
-                if (Images.RecentlyFailed(url)) continue;
+                if (Images.RecentlyFailed(url) || !MayLoad(new Uri(url))) continue;
                 await WaitForBackgroundAsync(ct);
                 var outcome = await FetchImageAsync(url, ct);
                 if (outcome == Fetch.Downloaded)
@@ -697,6 +827,8 @@ public sealed partial class ArtworkResolver
             images.MarkFailed(url);
             return Fetch.Failed;
         }
+        // Switched off is not a failed picture: it is loaded once the switch is on again.
+        if (!MayLoad(new Uri(url))) return Fetch.Failed;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(DownloadTimeout);
         try
@@ -716,6 +848,7 @@ public sealed partial class ArtworkResolver
                     images.MarkFailed(url);
                     return Fetch.Failed;
                 }
+                if (!MayLoad(target)) return Fetch.Failed;
                 current = target;
             }
 
@@ -934,12 +1067,12 @@ public sealed partial class ArtworkResolver
         return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
     }
 
-    private static LibraryItem WithArt(LibraryItem item, CachedArt art) => item with
+    private LibraryItem WithArt(LibraryItem item, CachedArt art) => item with
     {
         Art = item.Art with
         {
-            Cover = item.Art.Cover.Count > 0 ? item.Art.Cover : art.Cover,
-            Hero = item.Art.Hero.Count > 0 ? item.Art.Hero : art.Hero,
+            Cover = item.Art.Cover.Count > 0 ? InFrontOfPackage(item, item.Art.Cover, art.Cover) : art.Cover,
+            Hero = item.Art.Hero.Count > 0 ? InFrontOfPackage(item, item.Art.Hero, art.Hero) : art.Hero,
             Logo = item.Art.Logo.Count > 0 ? item.Art.Logo : art.Logo ?? new List<string>(),
             Square = item.Art.Square.Count > 0 ? item.Art.Square : art.Square ?? new List<string>()
         }

@@ -1,27 +1,41 @@
 // Pure rules of Settings > Privacy (views/settings.js): what the page shows while Offline is on, and which switches follow a change.
 // The host decides for real (NetPolicy in Core); this only keeps the page honest. No DOM, no host calls, so ui-logic-check can test it.
 
+/** The sources of game info next to Steam. */
+export const STORE_SWITCHES = ['netMicrosoftStore', 'netGog', 'netWikipedia'];
+
 /** The switches Offline overrides: every setting of the page except Offline itself. */
-export const NET_KEYS = ['selfUpdateCheck', 'netCatalog', 'catalogUpdateCheck', 'pluginAutoUpdate', 'netSystemUpdates', 'onlineArtwork', 'netSaves'];
+export const NET_KEYS = ['selfUpdateCheck', 'netCatalog', 'catalogUpdateCheck', 'pluginAutoUpdate', 'netSystemUpdates', 'onlineArtwork', ...STORE_SWITCHES, 'netSaves'];
 
-/** Is the switch shown as on? Offline shows every switch below it as off. */
-export const privacyShown = (settings, key) => (key === 'offline' ? !!settings?.offline : !settings?.offline && !!settings?.[key]);
+// As NetPolicy in Core: with "Cover & game info" off the sources of game info connect no more, except the Microsoft Store and GOG, which
+// bring age ratings, while parental controls are on.
+const heldByArtwork = (settings, key, parentalOn) =>
+  STORE_SWITCHES.includes(key) && settings?.onlineArtwork === false && !(parentalOn && key !== 'netWikipedia');
 
-/** Can the switch be changed? Not while Offline is on (except Offline itself), the plugin update search not while the catalog is off, the automatic update not while the search is off. */
-export const privacyDisabled = (settings, key) => {
+/** Is the switch shown as on? Offline shows every switch below it as off, as "Cover & game info" off does for the sources it stops. */
+export const privacyShown = (settings, key, parentalOn = false) =>
+  key === 'offline' ? !!settings?.offline : !settings?.offline && !!settings?.[key] && !heldByArtwork(settings, key, parentalOn);
+
+/**
+ * Can the switch be changed? Not while Offline is on (except Offline itself), the plugin update search not while the catalog is off, the
+ * automatic update not while the search is off, a source of game info not while "Cover & game info" off stops it.
+ */
+export const privacyDisabled = (settings, key, parentalOn = false) => {
   if (key === 'offline') return false;
   if (settings?.offline) return true;
+  if (heldByArtwork(settings, key, parentalOn)) return true;
   if (key === 'pluginAutoUpdate') return settings?.netCatalog === false || settings?.catalogUpdateCheck === false;
   return key === 'catalogUpdateCheck' && settings?.netCatalog === false;
 };
 
 /**
- * Why the switch cannot be changed, for the message: 'offline' (Offline is on), 'catalog' (the catalog is off) or 'search' (the plugin update
- * search is off); null when it can be changed. Offline wins, then the catalog, then the search.
+ * Why the switch cannot be changed, for the message: 'offline' (Offline is on), 'artwork' ("Cover & game info" is off), 'catalog' (the
+ * catalog is off) or 'search' (the plugin update search is off); null when it can be changed. Offline wins, then the others.
  */
-export const privacyDisabledReason = (settings, key) => {
+export const privacyDisabledReason = (settings, key, parentalOn = false) => {
   if (key === 'offline') return null;
   if (settings?.offline) return 'offline';
+  if (heldByArtwork(settings, key, parentalOn)) return 'artwork';
   if (settings?.netCatalog === false && (key === 'catalogUpdateCheck' || key === 'pluginAutoUpdate')) return 'catalog';
   if (key === 'pluginAutoUpdate' && settings?.catalogUpdateCheck === false) return 'search';
   return null;

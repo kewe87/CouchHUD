@@ -135,6 +135,7 @@ export default {
   'quick.forceConfirm': 'Force quit {name}? Unsaved progress will be lost.',
   'quick.forceButton': 'Force quit',
   'quick.forced': '{name} closed',
+  'quick.givenUp': '{name} no longer counts as running. If it is still open, please quit it in the game.',
   'quick.appVolume': 'App volume',
   'quick.appVolumeDetail': 'Set game, browser and chat separately',
   'quick.audioOutput': 'Audio output',

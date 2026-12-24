@@ -1,0 +1,16 @@
+{"BigIds":["9NNX1VVR3KNQ"],"HasMorePages":false,"TotalResultCount":7,"Products":[{
+"ProductId":"9NNX1VVR3KNQ","ProductKind":"Game",
+"Properties":{"PackageFamilyName":"Microsoft.624F8B84B80_8wekyb3d8bbwe","Category":"Racing & flying","Categories":["Racing & flying"]},
+"LocalizedProperties":[{"ProductTitle":"Forza Horizon 5","DeveloperName":"Playground Games","PublisherName":"Xbox Game Studios",
+"ShortDescription":"Grenzenloser Fahrspaß in einer sich ständig weiterentwickelnden Open World. ",
+"ProductDescription":"Ihr ultimatives Horizon-Abenteuer erwartet Sie. Erkunden Sie die pulsierenden und sich ständig weiterentwickelnden Open-World-Landschaften Mexikos mit grenzenlosem Fahrspaß in hunderten der besten Autos der Welt. ",
+"Images":[{"ImagePurpose":"Poster","Uri":"//store-images.s-microsoft.com/image/test-forza-poster"},
+{"ImagePurpose":"TitledHeroArt","Uri":"//store-images.s-microsoft.com/image/test-forza-titled"},
+{"ImagePurpose":"BoxArt","Uri":"//store-images.s-microsoft.com/image/apps.28758.13734397844529069.202e3fc9-37d6-4853-a58b-fabe504b71e8.4335e940-f927-4be4-af08-8e689a17bd7a"},
+{"ImagePurpose":"Screenshot","Uri":"//store-images.s-microsoft.com/image/apps.12298.13734397844529069.cb22092f-c997-40f9-8554-70d6a55fabbf.ce47af40-8ba1-46f7-9e64-e63ef0e1ca0e"}]}],
+"MarketProperties":[{"OriginalReleaseDate":"2021-11-09T00:00:00.0000000Z","Markets":["DE"],"ContentRatings":[
+{"RatingSystem":"CERO","RatingId":"CERO:B"},{"RatingSystem":"ESRB","RatingId":"ESRB:E"},{"RatingSystem":"GRB","RatingId":"GRB:All"},
+{"RatingSystem":"GAMR","RatingId":"GAMR:3"},{"RatingSystem":"USK","RatingId":"USK:6"},{"RatingSystem":"OFLC-NZ","RatingId":"OFLC-NZ:G"},
+{"RatingSystem":"DJCTQ","RatingId":"DJCTQ:L"},{"RatingSystem":"FPB","RatingId":"FPB:PG"},{"RatingSystem":"Microsoft","RatingId":"Microsoft:3"},
+{"RatingSystem":"PCBP","RatingId":"PCBP:0"},{"RatingSystem":"PEGI","RatingId":"PEGI:3"},{"RatingSystem":"COB-AU","RatingId":"COB-AU:G"},
+{"RatingSystem":"IARC","RatingId":"IARC:3"},{"RatingSystem":"TCA","RatingId":"TCA:G"},{"RatingSystem":"CCC","RatingId":"CCC:TE"}]}]}]}

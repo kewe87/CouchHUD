@@ -64,7 +64,10 @@ public sealed class ItemOverride
     public string? LaunchTargetSha256 { get; set; }
     public long? LaunchTargetSize { get; set; }
 
-    /// <summary>Steam store entry the user picked (an app id) or "none" (no store entry fits). Null: matched automatically by the scanned name.</summary>
+    /// <summary>
+    /// Store entry the user picked: a Steam app id, "ms:&lt;product id&gt;", "gog:&lt;id&gt;" (<see cref="CouchHud.Core.Library.StoreMatches"/>)
+    /// or "none" (no store entry fits). Null: matched automatically.
+    /// </summary>
     public string? StoreMatch { get; set; }
     /// <summary>The picked store entry's name, for the edit menu only.</summary>
     public string? StoreMatchName { get; set; }
@@ -73,6 +76,12 @@ public sealed class ItemOverride
     /// Null: nothing pending.
     /// </summary>
     public int? StoreAgeFloor { get; set; }
+    /// <summary>
+    /// The age an earlier match named at least where it left a rating unknown, kept like <see cref="StoreAgeFloor"/> until the parents confirm
+    /// the change. Only a lower bound of the age check (<see cref="CouchHud.Core.Parental.AgeRatings.VerdictFor"/>): it never makes a
+    /// rating known. Null: nothing pending.
+    /// </summary>
+    public int? StoreAgeAtLeast { get; set; }
     /// <summary>
     /// The game the artwork comes from, picked by the user in "Search artwork": "steam:&lt;app id&gt;" or "sgdb:&lt;SteamGridDB game id&gt;". Wins over the
     /// store match and the name for the pictures only (never for texts or the age rating); survives rescans and "reload artwork". Null: automatic.
@@ -94,7 +103,7 @@ public sealed class ItemOverride
     public bool HasInfo => Description is not null || Developers is not null || Publishers is not null || ReleaseDate is not null || Genres is not null;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool HasStore => StoreMatch is not null || StoreAgeFloor is not null;
+    public bool HasStore => StoreMatch is not null || StoreAgeFloor is not null || StoreAgeAtLeast is not null;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Name is null && Type is null && !Hidden && Cover is null && Hero is null && Logo is null && Square is null && !HasLaunch && !HasInfo && !HasStore && ArtworkMatch is null;
@@ -722,6 +731,15 @@ public sealed class AppConfig
 
     /// <summary>Save-game detection: the download of the save location list.</summary>
     public bool NetSaves { get; set; } = true;
+
+    /// <summary>Game info and age ratings from the Microsoft Store.</summary>
+    public bool NetMicrosoftStore { get; set; } = true;
+
+    /// <summary>Game info from GOG.</summary>
+    public bool NetGog { get; set; } = true;
+
+    /// <summary>Game info from Wikipedia and Wikidata.</summary>
+    public bool NetWikipedia { get; set; } = true;
 
     /// <summary>
     /// The network services of plugins (SDK 5, declared in plugin.json) that are switched off in Settings › Privacy, as "plugin/service".

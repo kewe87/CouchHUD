@@ -5,7 +5,7 @@
 
 import { api } from './api.js';
 import { fmtDate, fmtTime, t } from './i18n.js';
-import { el } from './dom.js';
+import { el, loadFirst } from './dom.js';
 import { hue } from './art.js';
 import { state } from './state.js';
 import { setMotionActive } from './motion.js';
@@ -136,10 +136,10 @@ function startSlides() {
   const show = () => {
     if (!overlay || !items.length) return;
     const item = items[i++ % items.length];
-    const url = item.art?.hero?.[0] ?? item.art?.cover?.[0];
     const slide = el('div', { className: 'saver-slide' });
     slide.style.setProperty('--h', hue(item.name));
-    if (url) slide.style.backgroundImage = `url("${url}")`;
+    // The first picture that loads: a store's may not be on disk yet.
+    loadFirst([...(item.art?.hero ?? []), ...(item.art?.cover ?? [])], (url) => { slide.style.backgroundImage = `url("${url}")`; });
     // Each slide drifts in a different direction (Ken Burns).
     slide.style.setProperty('--dx', `${(Math.random() * 6 - 3).toFixed(1)}%`);
     slide.style.setProperty('--dy', `${(Math.random() * 4 - 2).toFixed(1)}%`);

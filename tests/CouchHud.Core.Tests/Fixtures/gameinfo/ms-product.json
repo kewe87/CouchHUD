@@ -1,0 +1,17 @@
+{"Products":[{
+"ProductId":"9PP5G1F0C2B6","ProductKind":"Game",
+"Properties":{"PackageFamilyName":"Microsoft.254428597CFE2_8wekyb3d8bbwe","Category":"Shooter","Categories":["Shooter"]},
+"LocalizedProperties":[{"ProductTitle":"Halo Infinite","DeveloperName":"343 Industries","PublisherName":"Xbox Game Studios",
+"ShortDescription":"Halo gehört zu den kultigsten Sagas der Spielegeschichte und ist nun größer als je zuvor und bietet ein dynamisches, kostenloses Multiplayer-Erlebnis.  ",
+"ProductDescription":"Free-to-Play-Multiplayer:  \n\nErlebe den gefeierten Multiplayer-Modus von Halo im neuen Konzept und kostenlos spielbar! Mit über 70 Karten in der Spielersuche, Milliarden von Anpassungskonfigurationen und unzähligen Community-Kreationen aus der Schmiede, die es zu erleben gilt, ist Halo Infinite das bisher umfangreichste Multiplayer-Angebot der Spielserie.  \n\nGenieße eine noch nie dagewesene Vielfalt an Spielerlebnissen, die von rasanten, intensiven Ranglistenmodi über skurriles Chaos in benutzerdefinierten Spielen bis hin zur kooperativer Koordination im wellenbasierten Überlebensmodus Feuerge",
+"Images":[{"ImagePurpose":"Poster","Width":1440,"Height":2160,"Uri":"//store-images.s-microsoft.com/image/apps.3823.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.5aada4fa-d850-4eb5-9100-33a81a5cde09"},
+{"ImagePurpose":"SuperHeroArt","Width":3840,"Height":2160,"Uri":"//store-images.s-microsoft.com/image/apps.47030.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.ce613c75-aac4-4721-9941-6a254d061488"},
+{"ImagePurpose":"TitledHeroArt","Width":1920,"Height":1080,"Uri":"//store-images.s-microsoft.com/image/apps.20857.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.8d309ca3-e6ec-47e8-8009-a65f7e2e907b"},
+{"ImagePurpose":"BoxArt","Uri":"//store-images.s-microsoft.com/image/apps.54714.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.27742122-f062-410c-84f4-0fcf7b89524e"},
+{"ImagePurpose":"Screenshot","Uri":"//store-images.s-microsoft.com/image/apps.43679.14330850369313893.a687698c-b891-44f6-9576-fe28978ce915.3dc9b86b-d9c3-4ebe-86b7-f564a0f4423b"}]}],
+"MarketProperties":[{"OriginalReleaseDate":"2021-11-15T18:00:00.0000000Z","Markets":["DE"],"ContentRatings":[
+{"RatingSystem":"ESRB","RatingId":"ESRB:T"},{"RatingSystem":"DJCTQ","RatingId":"DJCTQ:14"},{"RatingSystem":"CSRR","RatingId":"CSRR:PG15"},
+{"RatingSystem":"GAMR","RatingId":"GAMR:16"},{"RatingSystem":"COB-AU","RatingId":"COB-AU:M"},{"RatingSystem":"FPB","RatingId":"FPB:16"},
+{"RatingSystem":"CERO","RatingId":"CERO:D"},{"RatingSystem":"GRB","RatingId":"GRB:15"},{"RatingSystem":"PCBP","RatingId":"PCBP:16"},
+{"RatingSystem":"PEGI","RatingId":"PEGI:16"},{"RatingSystem":"USK","RatingId":"USK:16"},{"RatingSystem":"IARC","RatingId":"IARC:16"},
+{"RatingSystem":"CCC","RatingId":"CCC:14"},{"RatingSystem":"Microsoft","RatingId":"Microsoft:16"}]}]}]}

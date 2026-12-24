@@ -1,6 +1,8 @@
 // Own texts and the store match of an entry: what the edit menu offers and what it refuses before asking the host
 // (the host checks the same again: InfoOverrides, StoreMatches).
 
+import { privacyShown } from './net-rules.js';
+
 /** The texts an entry can have of its own; lists are typed as "A, B". */
 export const INFO_FIELDS = [
   { id: 'description', max: 1000, list: false },
@@ -46,9 +48,33 @@ export const queryOk = (text) => {
   return q.length > 0 && q.length <= MAX_QUERY && isPlain(q);
 };
 
+/** The stores an entry can be picked from, by the host's name for them. */
+export const SOURCE_NAMES = { steam: 'Steam', ms: 'Microsoft Store', gog: 'GOG' };
+const SOURCE_SWITCH = { ms: 'netMicrosoftStore', gog: 'netGog' };
+
 /**
- * Rows of the store match menu. Steam's own entries have none (their app id is fixed). "confirm" shows while a stricter rating of an
- * earlier match is kept and parental controls are on: the parents' code confirms the match as it is.
+ * The stores to offer before a search: Steam, and the others while they may connect (as Settings > Privacy shows them). With only Steam
+ * left there is nothing to ask; a source that is off would only refuse.
+ */
+export const searchSources = (settings, parentalOn = false) =>
+  ['steam', ...Object.keys(SOURCE_SWITCH).filter((s) => privacyShown(settings, SOURCE_SWITCH[s], parentalOn))];
+
+/** The value the host takes for an entry of a store: Steam's app id as it is, "ms:…" and "gog:…" for the others. */
+export const matchValue = ({ source, appId }) => (source && source !== 'steam' ? `${source}:${appId}` : appId);
+
+/**
+ * What an earlier match still holds until the parents confirm: the age of the rating kept (floor), a lower bound above it, and the
+ * strictest of both (what a confirmation lifts). Null: nothing pending.
+ */
+export function pendingAges(store) {
+  const floor = store?.ageFloor ?? null;
+  const atLeast = store?.ageAtLeast > (floor ?? 0) ? store.ageAtLeast : null;
+  return floor == null && atLeast == null ? null : { floor, atLeast, strictest: Math.max(floor ?? 0, atLeast ?? 0) };
+}
+
+/**
+ * Rows of the store match menu. Steam's own entries have none (their app id is fixed). "confirm" shows while something of an earlier
+ * match is kept and parental controls are on: the parents' code confirms the match as it is.
  */
 export function storeRows(store, { parental = false } = {}) {
   if (!store || store.mode === 'steam') return null;
@@ -56,11 +82,26 @@ export function storeRows(store, { parental = false } = {}) {
     search: true,
     none: store.mode !== 'none',
     auto: store.mode !== 'auto',
-    confirm: parental && store.ageFloor != null
+    confirm: parental && pendingAges(store) != null
   };
 }
 
 // --- The detail page's store texts -------------------------------------------------------------------------------------------------
+
+const ARTICLE = /^https:\/\/(de|en)\.wikipedia\.org\//;
+
+/**
+ * The line under a description that names where it comes from: the Microsoft Store and GOG by name, Wikipedia with its licence and the
+ * article (CC BY-SA 4.0 asks for both). Steam's and own texts say nothing. With the Browser area the article opens from a button (`url`);
+ * without it the address stands as text (`address`). Anything but a Wikipedia address is neither.
+ */
+export function descriptionCredit(details, { browser = true } = {}) {
+  const source = details?.descriptionSource;
+  if (source === 'ms' || source === 'gog') return { store: SOURCE_NAMES[source], url: null, address: null };
+  if (source !== 'wikipedia') return null;
+  const article = ARTICLE.test(details.descriptionUrl ?? '') ? details.descriptionUrl : null;
+  return { store: null, url: browser ? article : null, address: browser ? null : article };
+}
 
 /** How long the detail page waits before asking again while the store has not answered for the entry's match (offline, rate limit). */
 export const STORE_RETRY_MS = [2000, 5000, 10000];

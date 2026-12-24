@@ -122,4 +122,17 @@ public static class PolicyRelease
             .Where(g => !marked.Contains(g.Id, StringComparer.OrdinalIgnoreCase) && !expectedOn.Contains(g.Id, StringComparer.OrdinalIgnoreCase))
             .Where(g => OursPresent(registry, g).Count > 0)
             .ToList();
+
+    /// <summary>
+    /// Groups that are marked as set by the helper, are not meant to be on now and still have our values: a release that did not
+    /// happen (after the recovery from a crash loop the service refuses it without an approval). Nothing while a release is still
+    /// under way (<paramref name="releasing"/>).
+    /// </summary>
+    public static IReadOnlyList<PolicyGroup> LeftMarked(IRegistry registry, IReadOnlyCollection<string> marked, IReadOnlyCollection<string> expectedOn, bool releasing) =>
+        releasing
+            ? []
+            : PolicyGroups.All
+                .Where(g => marked.Contains(g.Id, StringComparer.OrdinalIgnoreCase) && !expectedOn.Contains(g.Id, StringComparer.OrdinalIgnoreCase))
+                .Where(g => OursPresent(registry, g).Count > 0)
+                .ToList();
 }

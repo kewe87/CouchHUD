@@ -19,7 +19,7 @@ export default {
   'legal.privacy.storedTitle': 'Stored locally',
   'legal.privacy.storedText': 'Settings, play time, bookmarks and caches in %APPDATA%\\CouchHud; logs, UI profile and browser profile in %LOCALAPPDATA%\\CouchHud. API keys are encrypted with Windows DPAPI, the lock code is stored only as a hash. CouchHUD never sees your Windows password.',
   'legal.privacy.connectionsTitle': 'Connections',
-  'legal.privacy.connectionsText': 'Steam Store/CDN (app IDs and game names for info and artwork, throttled and once per image, kept on this PC), SteamGridDB (only with a key), Open-Meteo (only with a weather location), RSS feeds, Home Assistant (your server), Windows Update/winget, websites you open in the browser (search via DuckDuckGo).',
+  'legal.privacy.connectionsText': 'Steam Store/CDN (app IDs and game names for info and artwork, throttled and once per image, kept on this PC), SteamGridDB (only with a key), Microsoft Store and GOG (package name, store ID or your search text for game info and age ratings), Wikidata and Wikipedia (Steam or Microsoft ID and article title; the User-Agent carries the public project address), Open-Meteo (only with a weather location), RSS feeds, Home Assistant (your server), Windows Update/winget, websites you open in the browser (search via DuckDuckGo).',
   'legal.privacy.assistantTitle': 'AI assistant',
   'legal.privacy.assistantText': 'Only with your own key: your questions and the information the assistant reads for them (e.g. game names, settings) are sent to Anthropic or OpenAI. Their privacy policies apply there.',
   'legal.privacy.homeNetworkTitle': 'Home network',

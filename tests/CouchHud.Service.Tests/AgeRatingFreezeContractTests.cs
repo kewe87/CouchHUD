@@ -107,7 +107,15 @@ public sealed class AgeRatingFreezeContractTests
         Assert.DoesNotContain("return cached;", ageOf);
         Assert.DoesNotContain("return KnownAge(item);", ageOf);
         var verdict = Body(hud, "    private int? VerdictAge(LibraryItem item)");
-        InOrder(verdict, "JudgedRatingSystems.Select(", "AgeRatings.VerdictAge(views, p.AgeLimit, p.BlockUnknownAge)");
+        // The shell hands over every judged system with both bounds and the profile's rules; the core asks each of those systems.
+        Assert.Contains("AgeRatings.VerdictFor(storeInfo.Cached(item), JudgedRatingSystems, AgeFloor(item), KeptAgeAtLeast(item), p.AgeLimit, p.BlockUnknownAge)", verdict);
+        var core = Code("src", "CouchHud.Core", "Parental", "AgeRatings.cs");
+        var verdictFor = core[core.IndexOf("public static int? VerdictFor(", StringComparison.Ordinal)..];
+        verdictFor = verdictFor[..(verdictFor.IndexOf(';') + 1)];
+        InOrder(verdictFor,
+            "VerdictAgeWithBounds(",
+            "systems.Select(s => (s, WithFloor(info, s, floor)?.Age ?? floor, new[] { AtLeast(info, s), keptAtLeast }.Max())).ToList(),",
+            "storedLimit, blockUnknown);");
         Assert.Contains("AgeRatings.JudgedSystems(config.Current.AgeRatingSystem, ActiveRatingSystem, config.Current.AgeRatingSystemResolved)", hud);
         // The parents' save of the system or a limit records what it resolved to.
         InOrder(Body(hud, "    private object SetRatingSystem(System.Text.Json.JsonElement value)"), "c.AgeRatingSystem = choice;", "c.AgeRatingSystemResolved = target;");

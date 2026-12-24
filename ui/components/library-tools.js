@@ -15,6 +15,7 @@ import { openKeyboard } from './keyboard.js';
 import { detailPage } from '../views/detail.js';
 import { ensureParentGrant, parental, refreshParental } from './parental.js';
 import { withParentGrant } from '../core/parent-retry.js';
+import { withUnlock } from '../core/downloads-rules.js';
 import { ensureUnlocked, guarded } from './passcode.js';
 import { artworkPickerPage } from './artwork-picker.js';
 import { infoMenu, storeMatchMenu } from './item-info.js';
@@ -28,7 +29,13 @@ import { canGuide, guideRowKey, inGuide } from '../core/companion-rules.js';
 // Same as ConfigLimits.MaxEntryNameLength: an entry's id comes from its name, a longer one is cut at the next start.
 const ENTRY_NAME_MAX = 200;
 
-const PROGRAM_EXTENSIONS = ['.exe', '.lnk', '.url', '.bat', '.cmd'];
+/**
+ * A change the host may refuse with "unlock first" (the unlock ran out while a menu or dialog was open): the code entry opens and the
+ * change is made once more; cancelled, the answer is undefined. The host checks the lock and the parents' code itself.
+ */
+const unlocking = (call, reason) => withUnlock(call, () => ensureUnlocked(reason));
+
+const PROGRAM_EXTENSIONS =['.exe', '.lnk', '.url', '.bat', '.cmd'];
 
 /** "D:\Games\Hades II\Hades2.exe" -> "Hades2" */
 const baseName = (path) => path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
@@ -156,7 +163,7 @@ export function installedAppsPage(onOther) {
     },
     async add(app) {
       if (app.known && !(await confirmDialog(t('libraryTools.apps.again', { name: app.name }), t('libraryTools.apps.addAnyway')))) return;
-      const library = await attempt(() => api.addInstalledApp(app.id, app.name), t('libraryTools.addFailed'));
+      const library = await attempt(() => unlocking(() => api.addInstalledApp(app.id, app.name), t('libraryTools.add.guard')), t('libraryTools.addFailed'));
       if (!library) return;
       setLibrary(library);
       app.known = true;
@@ -222,7 +229,7 @@ function guessSiteName(url) {
 async function saveEntries(entries) {
   // A game starts on a locked couch without asking: with parental controls on, only with the parents' code.
   if (parental.status?.enabled && entries.some((e) => e.type === 'game') && !(await ensureParentGrant(t('libraryTools.guardGame'), { action: 'addGame' }))) return false;
-  const library = await attempt(() => api.addEntries(entries), t('libraryTools.addFailed'));
+  const library = await attempt(() => unlocking(() => api.addEntries(entries), t('libraryTools.add.guard')), t('libraryTools.addFailed'));
   if (!library) return false;
   setLibrary(library);
   toast(entries.length === 1 ? t('libraryTools.added', { name: entries[0].name }) : t('libraryTools.addedMany', { count: entries.length }));
@@ -317,7 +324,7 @@ export async function hideEntry(item) {
   if (!(await confirmDialog(t('libraryTools.hide.confirm', { name: item.name }), t('libraryTools.hide.button'),
     { message: t('libraryTools.hide.confirmText'), focusCancel: true }))) return false;
   if (!(await guardHide(item, t('libraryTools.hide.guard')))) return false;
-  const updated = await attempt(() => api.hideEntry(item.id), t('libraryTools.hide.failed'));
+  const updated = await attempt(() => unlocking(() => api.hideEntry(item.id), t('libraryTools.hide.guard')), t('libraryTools.hide.failed'));
   if (!updated) return false;
   // The library's own object too (a shelf may hold a copy): every list leaves it out right away.
   Object.assign(item, updated);
@@ -335,7 +342,7 @@ async function removeOrphan(orphan) {
   if (!(await ensureUnlocked(t('libraryTools.hide.guardShow')))) return null;
   if (parental.status?.enabled
     && !(await ensureParentGrant(t('libraryTools.hide.guardParental', { name: orphan.name }), { action: 'editHidden', item: orphan.key }))) return null;
-  const left = await attempt(() => api.removeIgnoredOrphan(orphan.key), t('libraryTools.hide.failed'));
+  const left = await attempt(() => unlocking(() => api.removeIgnoredOrphan(orphan.key), t('libraryTools.hide.guardShow')), t('libraryTools.hide.failed'));
   if (!left) return null;
   toast(t('libraryTools.hidden.removed', { name: orphan.name }));
   return left;
@@ -344,7 +351,7 @@ async function removeOrphan(orphan) {
 /** "Show again" on the hidden entries page (same gate as hiding). */
 async function showEntry(item) {
   if (!(await guardHide(item, t('libraryTools.hide.guardShow')))) return false;
-  const updated = await attempt(() => api.showEntry(item.id), t('libraryTools.hide.failed'));
+  const updated = await attempt(() => unlocking(() => api.showEntry(item.id), t('libraryTools.hide.guardShow')), t('libraryTools.hide.failed'));
   if (!updated) return false;
   Object.assign(item, updated);
   toast(t('libraryTools.hidden.shown', { name: item.name }));
@@ -354,7 +361,7 @@ async function showEntry(item) {
 }
 
 async function applyEdit(item, changes, message) {
-  const updated = await attempt(() => api.editItem(item.id, changes), t('libraryTools.edit.failed'));
+  const updated = await attempt(() => unlocking(() => api.editItem(item.id, changes), t('libraryTools.edit.guard')), t('libraryTools.edit.failed'));
   if (!updated) return;
   Object.assign(item, updated);
   toast(message);
@@ -381,8 +388,8 @@ async function guardLaunchChange(item) {
     || !!(await ensureParentGrant(t('libraryTools.edit.guardLaunchParental'), { action: 'startOptions', item: item.id }));
 }
 
-/** A start change through the host: refused for the parents' code, the code entry opens and the change is made once more. */
-const launchChange = (call) => withParentGrant(call, t('libraryTools.edit.guardLaunchParental'));
+/** A start change through the host: refused for the lock or the parents' code, the code entry opens and the change is made once more. */
+const launchChange = (call) => unlocking(() => withParentGrant(call, t('libraryTools.edit.guardLaunchParental')), t('libraryTools.edit.guardLaunch'));
 
 /** The detail page shows that own startup options are on. */
 function markCustomLaunch(custom) {
@@ -557,7 +564,7 @@ export async function editItemMenu(item) {
           // Read again after the unlock: on a locked couch the host sends no ids.
           const current = (await attempt(() => api.getGuideApps())) ?? guide;
           const on = !inGuide(current.ids, item.id);
-          const next = await attempt(() => api.setGuideApp(item.id, on), t('guideApps.failed'));
+          const next = await attempt(() => unlocking(() => api.setGuideApp(item.id, on), t('guideApps.guard')), t('guideApps.failed'));
           if (next) toast(on ? t('guideApps.added', { name: item.name }) : t('guideApps.removed', { name: item.name }));
         }
       }]
@@ -589,7 +596,7 @@ export async function editItemMenu(item) {
       label: edge ? t('libraryTools.edit.edgeOff') : t('libraryTools.edit.edgeOn'),
       detail: t('libraryTools.edit.edgeDetail'),
       run: async () => {
-        const library = await attempt(() => api.setEntryEdge(item.id, !edge), t('libraryTools.edit.edgeFailed'));
+        const library = await attempt(() => unlocking(() => api.setEntryEdge(item.id, !edge), t('libraryTools.edit.guard')), t('libraryTools.edit.edgeFailed'));
         if (!library) return;
         setLibrary(library);
         toast(edge ? t('libraryTools.edit.edgeNowBuiltin', { name: item.name }) : t('libraryTools.edit.edgeNowEdge', { name: item.name }));
@@ -601,7 +608,7 @@ export async function editItemMenu(item) {
       label: t('libraryTools.edit.remove'),
       run: async () => {
         if (!(await confirmDialog(t('libraryTools.edit.removeConfirm', { name: item.name }), t('libraryTools.edit.removeButton'), { danger: true }))) return;
-        if ((await attempt(() => withParentGrant(() => api.removeEntry(item.id), t('libraryTools.edit.guardRemoveParental')), t('libraryTools.edit.removeFailed'))) === undefined) return;
+        if ((await attempt(() => unlocking(() => withParentGrant(() => api.removeEntry(item.id), t('libraryTools.edit.guardRemoveParental')), t('libraryTools.edit.guard')), t('libraryTools.edit.removeFailed'))) === undefined) return;
         // The host moved the later entries of the same name up one id: take the current list, not the old ids.
         await reloadLibrary();
         toast(t('libraryTools.edit.removed', { name: item.name }));
@@ -726,7 +733,7 @@ export function gameFoldersPage() {
       if (!folder) return;
       if (parental.status?.enabled && !(await ensureParentGrant(t('libraryTools.guardGame'), { action: 'addGame' }))) return;
       toast(t('libraryTools.scan.searching'), 2500);
-      const folders = await attempt(() => api.addGameFolder(folder), t('libraryTools.addFailed'));
+      const folders = await attempt(() => unlocking(() => api.addGameFolder(folder), t('libraryTools.add.guard')), t('libraryTools.addFailed'));
       if (!folders) return;
       this.folders = folders;
       toast(t('libraryTools.folders.watching'));
@@ -742,7 +749,7 @@ export function gameFoldersPage() {
     },
     async remove(folder) {
       if (!(await confirmDialog(t('libraryTools.folders.unwatchConfirm', { folder }), t('libraryTools.folders.removeButton')))) return;
-      const folders = await attempt(() => api.removeGameFolder(folder), t('libraryTools.folders.removeFailed'));
+      const folders = await attempt(() => unlocking(() => api.removeGameFolder(folder), t('libraryTools.folders.name')), t('libraryTools.folders.removeFailed'));
       if (folders) {
         this.folders = folders;
         render();
